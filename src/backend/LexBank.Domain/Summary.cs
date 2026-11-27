@@ -1,0 +1,39 @@
+namespace LexBank.Domain;
+
+public record Summary(
+    IReadOnlyList<CategorySpending> SpendingByCategory,
+    IReadOnlyList<MonthBalance> ByMonth,
+    IReadOnlyList<CategoryCount> CountByCategory)
+{
+    private enum Flow
+    {
+        Income,
+        Spending,
+        OwnAccounts,
+    }
+
+    public static Summary From(IEnumerable<Transaction> transactions)
+    {
+        var list = transactions.ToList();
+        var spending = list.Where(t => FlowOf(t) == Flow.Spending).GroupBy(t => t.Category).OrderBy(g => g.Key)
+            .Select(g => new CategorySpending(g.Key, -g.Sum(t => t.Amount)));
+        var byMonth = list.Where(t => FlowOf(t) != Flow.OwnAccounts)
+            .GroupBy(t => new DateOnly(t.Date.Year, t.Date.Month, 1)).OrderBy(g => g.Key)
+            .Select(g => new MonthBalance(g.Key, Total(g, Flow.Income), -Total(g, Flow.Spending)));
+        var counts = list.Where(t => t.Amount != 0).GroupBy(t => t.Category).OrderBy(g => g.Key)
+            .Select(g => new CategoryCount(g.Key, g.Count(t => t.Amount < 0), g.Count(t => t.Amount > 0)));
+        return new(spending.ToList(), byMonth.ToList(), counts.ToList());
+    }
+
+    private static decimal Total(IEnumerable<Transaction> transactions, Flow flow) =>
+        transactions.Where(t => FlowOf(t) == flow).Sum(t => t.Amount);
+
+    private static Flow FlowOf(Transaction transaction) => transaction.Category switch
+    {
+        Category.Interest or Category.Salary or Category.TransfersIn => Flow.Income,
+        Category.Savings or Category.SavingsWithdrawal or Category.Internal => Flow.OwnAccounts,
+        // Without a category a refund cannot be told apart from income, so the sign decides.
+        Category.Uncategorized when transaction.Amount >= 0 => Flow.Income,
+        _ => Flow.Spending,
+    };
+}
