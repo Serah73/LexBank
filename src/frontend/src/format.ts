@@ -15,3 +15,10 @@ const signedEuros = new Intl.NumberFormat('es-ES', { style: 'currency', currency
 export function formatMovement(amount: number) {
   return signedEuros.format(amount)
 }
+
+const monthNames = new Intl.DateTimeFormat('es-ES', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+// A month arrives as its first day; formatting in UTC keeps it from moving to the previous month.
+export function formatMonth(month: string) {
+  return monthNames.format(new Date(month))
+}

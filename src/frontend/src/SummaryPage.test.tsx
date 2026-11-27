@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -15,6 +15,30 @@ function stubSummary(answer: () => Response) {
     'fetch',
     vi.fn((url: string) => Promise.resolve(url === '/api/transactions/summary' ? answer() : Response.json([]))),
   )
+}
+
+// jsdom has no layout: without a size, the charts draw nothing.
+class SizedResizeObserver {
+  callback: ResizeObserverCallback
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback
+  }
+  observe() {
+    this.callback([{ contentRect: { width: 900, height: 600 } } as ResizeObserverEntry], this)
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+async function renderSummary(summary: object) {
+  window.history.pushState({}, '', '/summary')
+  vi.stubGlobal('ResizeObserver', SizedResizeObserver)
+  stubSummary(() => Response.json(summary))
+  render(<App />)
+}
+
+async function findChart(name: string) {
+  return within(await screen.findByRole('region', { name }))
 }
 
 it('goes to the summary page with the link of the layout', async () => {
@@ -60,4 +84,55 @@ it.each([
 
   expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar el resumen')
   expect(window.location.pathname).toBe('/summary')
+})
+
+it('shows the spending chart with the translated name of each category', async () => {
+  await renderSummary({
+    spendingByCategory: [
+      { category: 'Groceries', amount: 50 },
+      { category: 'Clothing', amount: -20 },
+    ],
+    byMonth: [],
+    countByCategory: [{ category: 'Groceries', outgoing: 1, incoming: 0 }],
+  })
+
+  const chart = await findChart('Gasto por categoría')
+
+  expect(await chart.findByText('Supermercado')).toBeDefined()
+  expect(chart.getByText('Ropa')).toBeDefined()
+  expect(chart.queryByText('Groceries')).toBeNull()
+})
+
+it('shows the monthly chart with each month in order and its income, spending and difference series', async () => {
+  await renderSummary({
+    spendingByCategory: [],
+    byMonth: [
+      { month: '2025-12-01', income: 1500, spending: 600, difference: 900 },
+      { month: '2026-01-01', income: 1000, spending: 1300, difference: -300 },
+    ],
+    countByCategory: [{ category: 'Salary', outgoing: 0, incoming: 2 }],
+  })
+
+  const chart = await findChart('Balance mensual')
+
+  const months = await chart.findAllByText(/^[a-z]{3} \d{4}$/)
+  expect(months.map((m) => m.textContent)).toEqual(['dic 2025', 'ene 2026'])
+  for (const series of ['Ingresos', 'Gastos', 'Diferencia']) expect(chart.getByText(series)).toBeDefined()
+})
+
+it('shows the count chart with each category and its outgoing and incoming series', async () => {
+  await renderSummary({
+    spendingByCategory: [],
+    byMonth: [],
+    countByCategory: [
+      { category: 'Savings', outgoing: 2, incoming: 0 },
+      { category: 'Groceries', outgoing: 8, incoming: 1 },
+    ],
+  })
+
+  const chart = await findChart('Movimientos por categoría')
+
+  expect(await chart.findByText('Ahorro')).toBeDefined()
+  expect(chart.getByText('Supermercado')).toBeDefined()
+  for (const series of ['Salidas', 'Entradas']) expect(chart.getByText(series)).toBeDefined()
 })

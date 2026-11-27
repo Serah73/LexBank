@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
+import CategoryCountChart from './CategoryCountChart'
+import MonthlyBalanceChart from './MonthlyBalanceChart'
+import SpendingByCategoryChart from './SpendingByCategoryChart'
 import { ErrorMessage } from './Message'
 import { summaryLoadErrorMessages } from './messages'
 import type { Category, SummaryLoadError } from './messages'
@@ -39,6 +42,13 @@ function SummaryPage() {
       {error && <ErrorMessage role="alert">{summaryLoadErrorMessages[error]}</ErrorMessage>}
       {summary?.countByCategory.length === 0 && (
         <p className="text-sm text-muted-foreground">Todavía no hay movimientos que resumir</p>
+      )}
+      {summary && summary.countByCategory.length > 0 && (
+        <>
+          <SpendingByCategoryChart spending={summary.spendingByCategory} />
+          <MonthlyBalanceChart months={summary.byMonth} />
+          <CategoryCountChart counts={summary.countByCategory} />
+        </>
       )}
     </main>
   )
