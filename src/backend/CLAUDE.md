@@ -16,8 +16,8 @@ Run from the repository root.
 
 ## Where things go
 
-- **Domain:** records and enums with no dependencies (`Transaction`, `Category`, `Rule`, `Categorization`, `Categorizer`, `FailedRow`, `FailedRowReason`, `Accuracy`, `BankAccuracy`, `Summary`, `CategorySpending`, `MonthBalance`, `CategoryCount`, `CategoryShare`).
-- **Application:** one class per use case, named with a verb (`UploadStatement`, `CorrectCategory`, `CreateRule`, `GetSummary`, method `ExecuteAsync`), plus the interfaces the use cases need (`IStatementReader`, `ITransactionRepository`, `IRuleRepository`).
+- **Domain:** records and enums with no dependencies (`Transaction`, `Category`, `Rule`, `Categorization`, `Categorizer`, `FailedRow`, `FailedRowReason`, `Accuracy`, `BankAccuracy`, `Summary`, `CategorySpending`, `MonthBalance`, `CategoryCount`, `CategoryShare`, `History`, `MonthlyMovement`).
+- **Application:** one class per use case, named with a verb (`UploadStatement`, `CorrectCategory`, `CreateRule`, `GetSummary`, `GetHistory`, method `ExecuteAsync`), plus the interfaces the use cases need (`IStatementReader`, `ITransactionRepository`, `IRuleRepository`).
   `UploadStatement` uses the first `IStatementReader` whose `CanRead(fileName)` is true: a new format is a new reader registered in `Program.cs`.
   `UploadStatement` returns `UploadStatementResult` (including `SkippedTransactions`), not the reader's result: the reader knows nothing about duplicates.
 - **Infrastructure:** implementations of those interfaces. Readers locate columns by header name, never by position; a new reader must do the same and reject files where a header is missing. The initial categorization rules are in `InitialRules`, seeded through the migration. Third-party libraries (ClosedXML, EF Core, `Microsoft.Extensions.Identity.Core` for password hashing in `IdentityPasswordHasher`) are used only here.

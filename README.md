@@ -37,6 +37,7 @@ The system deliberately does **not** use artificial intelligence or machine lear
 - **Shared knowledge:** categories and rules are common to all users; rules created from corrections join the common set.
 - **Accuracy:** a transaction counts as a hit when its category equals the category of the rule the engine currently assigns to it; a transaction without a rule counts as a miss. A transaction that has a rule and has not been corrected therefore counts as a hit, so a wrong category that nobody corrects is not detected. The figure measures how well the current rules agree with the categories of the user, not how often the engine was right the first time: a miss disappears once a rule covers the correction and is applied. Each user sees the accuracy over their own transactions, overall and by bank. It is not broken down by category, because a correction moves a transaction to another category, so a miss would appear away from the rule that failed.
 - **Spending summary:** every transaction counts as income, spending or a movement between the user's own accounts, according to its category (an uncategorized amount counts as income when positive and as spending when negative). Refunds reduce the spending of their category. Movements between own accounts (savings and internal) are left out of the income, spending and split figures, and are shown apart in the count of transactions, which in turn leaves out transfers sent and received. In the split of spending and gains, each category appears on the side given by its net amount.
+- **Yearly history:** spending and gain are the negative and the positive amounts of the chosen categories and banks, added up apart: they are not netted and the classification of the spending summary does not apply, so these figures can differ from those of the summary. By default every category is chosen except internal movements.
 - **Currency:** every amount is in EUR; there is no multi-currency support and no conversion.
 - **Languages:** the user interface is offered in Spanish (default) and English. The API returns stable codes, never user-facing text; the frontend translates them.
 - **Connectivity:** always online; there is no offline mode.
@@ -150,6 +151,7 @@ The project is under active development.
 | Editing and deleting rules | Planned |
 | Accuracy measurement of the categorization engine, overall and by bank | Implemented |
 | Summary charts: split of spending and gains, spending by category, monthly balance and count of transactions | Implemented |
+| Yearly history, month by month, filtered by category and bank | Implemented |
 | Spanish and English user interface | Planned (Spanish only for now) |
 | Desktop visual design with a dark theme | Implemented |
 | Light theme and theme switch | Planned |
