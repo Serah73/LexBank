@@ -11,11 +11,16 @@ import type { Category, SummaryLoadError } from './messages'
 interface Summary {
   spendingByCategory: { category: Category; amount: number }[]
   byMonth: { month: string; income: number; spending: number; difference: number }[]
-  countByCategory: { category: Category; outgoing: number; incoming: number }[]
+  countByCategory: { category: Category; outgoing: number; incoming: number; ownAccounts: boolean }[]
 }
 
 function isSummary(value: Partial<Summary> | null): value is Summary {
   return [value?.spendingByCategory, value?.byMonth, value?.countByCategory].every(Array.isArray)
+}
+
+// Any list may be empty on its own: transfers are not counted and own accounts are in no month.
+function isEmpty(summary: Summary) {
+  return [summary.spendingByCategory, summary.byMonth, summary.countByCategory].every((list) => list.length === 0)
 }
 
 function SummaryPage() {
@@ -41,10 +46,10 @@ function SummaryPage() {
     <main className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold">Resumen</h1>
       {error && <ErrorMessage role="alert">{summaryLoadErrorMessages[error]}</ErrorMessage>}
-      {summary?.countByCategory.length === 0 && (
+      {summary && isEmpty(summary) && (
         <p className="text-sm text-muted-foreground">Todavía no hay movimientos que resumir</p>
       )}
-      {summary && summary.countByCategory.length > 0 && (
+      {summary && !isEmpty(summary) && (
         <>
           <SpendingByCategoryChart spending={summary.spendingByCategory} />
           {/* Both read by month: side by side when the window is wide enough. */}

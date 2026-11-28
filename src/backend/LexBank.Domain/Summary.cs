@@ -20,7 +20,9 @@ public record Summary(
         var byMonth = list.Where(t => FlowOf(t) != Flow.OwnAccounts)
             .GroupBy(t => new DateOnly(t.Date.Year, t.Date.Month, 1)).OrderBy(g => g.Key)
             .Select(g => new MonthBalance(g.Key, Total(g, Flow.Income), -Total(g, Flow.Spending)));
-        var counts = list.Where(t => t.Amount != 0).GroupBy(t => t.Category).OrderBy(g => g.Key)
+        // Transfers are followed apart: the count is about the other categories.
+        var counts = list.Where(t => t.Amount != 0 && t.Category is not (Category.TransfersOut or Category.TransfersIn))
+            .GroupBy(t => t.Category).OrderBy(g => g.Key)
             .Select(g => new CategoryCount(g.Key, g.Count(t => t.Amount < 0), g.Count(t => t.Amount > 0)));
         return new(spending.ToList(), byMonth.ToList(), counts.ToList());
     }

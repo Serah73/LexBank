@@ -154,6 +154,19 @@ public class SummaryTests
             summary.CountByCategory.Where(c => c.OwnAccounts).Select(c => c.Category).Order());
     }
 
+    [Fact]
+    public void From_Transfers_AreNotCounted()
+    {
+        var summary = Summary.From(
+        [
+            Movement(Category.TransfersOut, -10m),
+            Movement(Category.TransfersIn, 25m),
+            Movement(Category.Groceries, -20m),
+        ]);
+
+        Assert.Equal([new CategoryCount(Category.Groceries, 1, 0)], summary.CountByCategory);
+    }
+
     private static Transaction Movement(Category category, decimal amount, DateOnly? date = null) =>
         new(date ?? new DateOnly(2026, 1, 15), "MOVEMENT", amount, 100m, Bank.Ruralvia, category);
 }

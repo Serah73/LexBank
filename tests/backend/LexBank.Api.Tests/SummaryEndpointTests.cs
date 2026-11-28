@@ -40,6 +40,21 @@ public class SummaryEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task GetSummary_OwnAccountCategory_IsMarkedInItsCount()
+    {
+        using var client = await ClientWithStoredAsync("ana@example.com",
+            new Transaction(new DateOnly(2025, 1, 10), "traspaso", -40m, 100m, Bank.Ruralvia),
+            new Transaction(new DateOnly(2025, 1, 11), "tj-mercadona finca espana", -23.40m, 76.60m, Bank.Ruralvia));
+
+        using var body = JsonDocument.Parse(await client.GetStringAsync("/api/transactions/summary"));
+
+        Assert.Equal(
+            ["Internal True", "Groceries False"],
+            body.RootElement.GetProperty("countByCategory").EnumerateArray()
+                .Select(c => $"{c.GetProperty("category").GetString()} {c.GetProperty("ownAccounts").GetBoolean()}"));
+    }
+
+    [Fact]
     public async Task GetSummary_TwoUsers_ReturnsOnlyOwnTransactions()
     {
         using var other = await ClientWithStoredAsync("luis@example.com",

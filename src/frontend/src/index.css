@@ -24,9 +24,9 @@
   --income: #7fc8a0;
   --expense: #e66767;
   --destructive: #f0a46c;
-  /* Direction of a movement, whatever it means: money out or money in. */
-  --outgoing: #d55181;
-  --incoming: #3987e5;
+  /* Movements between the user's own accounts: dark leaving, light entering. */
+  --own-outgoing: #7560cc;
+  --own-incoming: #c07ee0;
 }
 
 /* Exposes the palette as Tailwind colors (bg-primary, text-income...). */
@@ -48,8 +48,8 @@
   --color-income: var(--income);
   --color-expense: var(--expense);
   --color-destructive: var(--destructive);
-  --color-outgoing: var(--outgoing);
-  --color-incoming: var(--incoming);
+  --color-own-outgoing: var(--own-outgoing);
+  --color-own-incoming: var(--own-incoming);
 }
 
 @layer base {

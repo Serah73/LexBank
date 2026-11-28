@@ -71,6 +71,17 @@ it('says there is nothing to show when there are no transactions', async () => {
   await screen.findByText('Todavía no hay movimientos que resumir')
 })
 
+it('shows the charts when there are only transfers', async () => {
+  await renderSummary({
+    spendingByCategory: [{ category: 'TransfersOut', amount: 30 }],
+    byMonth: [{ month: '2026-01-01', income: 0, spending: 30, difference: -30 }],
+    countByCategory: [],
+  })
+
+  await screen.findByRole('region', { name: 'Gasto por categoría' })
+  expect(screen.queryByText('Todavía no hay movimientos que resumir')).toBeNull()
+})
+
 it.each([
   ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
   ['the server answers an error', () => Promise.resolve(Response.json(emptySummary, { status: 500 }))],
@@ -135,7 +146,22 @@ it('shows the count chart with each category and its outgoing and incoming serie
 
   expect(await chart.findByText('Ahorro')).toBeDefined()
   expect(chart.getByText('Supermercado')).toBeDefined()
-  for (const series of ['Salidas', 'Entradas']) expect(chart.getByText(series)).toBeDefined()
+  expect(chart.getByText('Número de movimientos según si el dinero sale o entra en la cuenta del extracto')).toBeDefined()
+  for (const series of ['Sale de la cuenta', 'Entra en la cuenta']) expect(chart.getByText(series)).toBeDefined()
+})
+
+it('shows the own account series in the count chart', async () => {
+  await renderSummary({
+    spendingByCategory: [],
+    byMonth: [],
+    countByCategory: [{ category: 'Savings', outgoing: 2, incoming: 1, ownAccounts: true }],
+  })
+
+  const chart = await findChart('Movimientos por categoría')
+
+  for (const series of ['Sale de la cuenta (entre cuentas propias)', 'Entra en la cuenta (entre cuentas propias)']) {
+    expect(await chart.findByText(series)).toBeDefined()
+  }
 })
 
 it('shows the difference chart with each month in order', async () => {
