@@ -16,18 +16,19 @@ Run from `src/frontend`.
 
 ## Current state
 
-- React 19, TypeScript, Vite, Vitest. React Router (ADR-0008): `src/App.tsx` only holds the routes `/login`, `/signup` (both framed by `AuthLayout`), `/transactions` and `/rules`; the last two share `Layout` (side navigation and log-out).
+- React 19, TypeScript, Vite, Vitest. React Router (ADR-0008): `src/App.tsx` only holds the routes `/login`, `/signup` (both framed by `AuthLayout`), `/transactions`, `/summary` and `/rules`; the last three share `Layout` (side navigation and log-out).
 - Tailwind CSS and shadcn/ui on Base UI (ADR-0009); `@/` points to `src/`. No state library, no i18n library. Desktop only, dark only.
-- Recharts is planned but **not installed**. Do not add it, or any other package, until the story that needs it.
+- Charts use Recharts. Do not add any other package until the story that needs it.
 
 ## Conventions
 
-- **Colors:** defined only in `src/index.css`; use the token classes (`text-income`, `bg-card`), never color values. `public/lexbank_icon_light.svg` carries its own: change it with the palette.
+- **Colors:** defined only in `src/index.css`; use the token classes (`text-income`, `bg-card`), never color values. `public/lexbank_icon_light.svg` carries its own: change it with the palette. A color keeps one meaning across screens and charts, except the `share-*` tokens, which only tell sectors apart; validate a new chart color against `card` with the validator of the `dataviz` skill.
+- **Charts:** frame them with `ChartCard` and take the shared look from `chartStyles.tsx`. Recharts sorts legends and tooltips by name: use `legendInBarOrder` and `tooltipInBarOrder` to keep the order of the series. A new group of charts needs its entry in `chartGroups` (`SummaryPage.tsx`) and a wrapper with that id.
 - **Components:** add a shadcn component only when it is used (`npx shadcn@latest add <name>`); never run `shadcn init`, it would overwrite the palette. Show errors and successes with `ErrorMessage` and `SuccessMessage` (`Message.tsx`).
 - **Formats:** dates and amounts go through `format.ts`; `Intl` puts a non-breaking space (`\u00a0`) before `€`.
 - **Development account:** `LogInForm` is prefilled when `import.meta.env.MODE === 'development'`; not `DEV`, which is also true under Vitest.
 - **API codes:** the API returns stable codes, never text. Map every code to its message in `src/messages.ts`; never render a raw code. An unknown error code falls back to `ProcessingFailed`.
-- **Form errors:** show each error under its own field (`aria-invalid` + `aria-describedby`), not as a loose notice; `role="alert"` is only for the generic error. `SignUpFailed`, `LogInFailed`, `CorrectionFailed`, `ApplyRulesFailed`, `ReloadFailed`, `RulesLoadFailed`, `RuleCreationFailed` and `RuleUpdateFailed` exist only in the frontend (network failure or unreadable response), not in the API. `CorrectionFailed` is a general `role="alert"`: the row goes back to its previous category. The log-in error is a general `role="alert"`, not tied to a field, so it does not reveal which of the two was wrong.
+- **Form errors:** show each error under its own field (`aria-invalid` + `aria-describedby`), not as a loose notice; `role="alert"` is only for the generic error. `SignUpFailed`, `LogInFailed`, `CorrectionFailed`, `ApplyRulesFailed`, `ReloadFailed`, `RulesLoadFailed`, `SummaryLoadFailed`, `RuleCreationFailed` and `RuleUpdateFailed` exist only in the frontend (network failure or unreadable response), not in the API. `CorrectionFailed` is a general `role="alert"`: the row goes back to its previous category. The log-in error is a general `role="alert"`, not tied to a field, so it does not reveal which of the two was wrong.
 - **Session:** there is no session state. A page that needs one redirects to `/login` (`navigate(..., { replace: true })`) when its first request answers `401`; only an explicit `401` does it. After logging in the user always goes to `/transactions`. A test that needs the signed-out view stubs the requests with `401`; the two forms share labels, so query them inside `within(screen.getByRole('form', { name: ... }))`.
 - **API responses are untrusted:** check the shape of a response before using it (see `handleFileChange` in `TransactionsPage.tsx`).
 - **Language:** user-facing text is in Spanish (the default UI language) and hard-coded for now; English arrives with the multi-language story. Code, comments and test names stay in English.
@@ -41,6 +42,7 @@ Run from `src/frontend`.
 
 - Vitest with jsdom and React Testing Library (ADR-0005). Tests live next to the code (`App.test.tsx`, `RulesPage.test.tsx`), and render `<App />` at the route under test.
 - jsdom keeps the URL between tests: set the route with `window.history.pushState({}, '', '/rules')` before `render`, and restore `/` in `afterEach`.
+- jsdom has no layout: chart tests stub `ResizeObserver` (otherwise nothing is drawn) and `IntersectionObserver` (see `renderSummary` in `SummaryPage.test.tsx`). Verify colors, tooltips and layout by hand.
 - Replace `fetch` with `vi.stubGlobal('fetch', vi.fn(...))`; tests never call the real backend.
 - A `fetch` stub must answer by URL (and method): a queue of answers shared by every request gets consumed by another one, and a test can then pass for the wrong reason.
 - Test names describe behavior the user can observe (`'shows the stored transactions when the page loads'`). Query the DOM by role or visible text, not by implementation details.

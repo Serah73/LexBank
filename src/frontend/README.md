@@ -1,6 +1,6 @@
 # LexBank frontend
 
-Single-page application of LexBank, built with React, TypeScript and Vite. It lets the user import a bank statement and review its transactions in the common schema.
+Single-page application of LexBank, built with React, TypeScript and Vite. It lets the user import a bank statement, review its transactions in the common schema and see charts that summarize them.
 
 For the purpose and scope of the project, see the [main README](../../README.md).
 
@@ -8,11 +8,12 @@ For the purpose and scope of the project, see the [main README](../../README.md)
 
 The application has a minimalist dark design for desktop screens, built with Tailwind CSS and shadcn/ui ([ADR-0009](../../docs/adr/0009-tailwind-and-shadcn-for-styling.md)). Mobile screens are out of scope.
 
-- Four pages, each with its own address ([ADR-0008](../../docs/adr/0008-react-router-for-navigation.md)): `/login`, `/signup`, `/transactions` and `/rules`. The address `/` redirects to `/transactions`.
+- Five pages, each with its own address ([ADR-0008](../../docs/adr/0008-react-router-for-navigation.md)): `/login`, `/signup`, `/transactions`, `/summary` and `/rules`. The address `/` redirects to `/transactions`.
 - `/login` shows the log-in form (email and password), which starts the session, takes the user to `/transactions` and shows a general message when the credentials are not valid. `/signup` shows the sign-up form, which creates an account and confirms it, with each error from the API shown under its field; it does not start a session. Each of the two pages links to the other. In development, the log-in form is prefilled with the [development account](../backend/README.md#run).
-- The pages that need a session (`/transactions` and `/rules`) share a side navigation with the logo, a link to each of them, the current one highlighted, and a button to log out, which ends the session and goes to `/login`.
+- The pages that need a session (`/transactions`, `/summary` and `/rules`) share a side navigation with the logo, a link to each of them, the current one highlighted, and a button to log out, which ends the session and goes to `/login`.
 - Dates and amounts are shown in Spanish format, in euros. Income carries a plus sign and expenses a minus sign, so they do not depend on color alone. Error and success messages carry an icon.
 - `/rules` lists every rule, the one that wins first at the top, as a Spanish sentence (the same one shown in the transactions table) with its category. If the rules cannot be loaded, a message is shown.
+- `/summary` charts the stored transactions, in this order: two rings that split the total spending and the total gains by category, each with its total and a legend with amounts and percentages (beyond eight categories, the seven largest are shown and the rest are grouped); the net spending of each category around a zero line; the monthly income and spending and the monthly surplus or deficit, side by side on wide windows; and the number of outgoing and incoming transactions of each category, with movements between own accounts in separate colors. A chart without data is hidden. A line of dots on the right edge gives quick access to each group of charts and highlights the one in view. A message is shown when there are no transactions or the summary cannot be loaded.
 - `/transactions` shows the import part: a file input to import an XLSX or CSV statement, the transactions table (date, description, amount, balance, bank, category and the rule that assigned it, written as a Spanish sentence) and the list of rows that could not be read.
 - Above the table, `/transactions` shows the accuracy of the engine as a whole percentage with the hits and the total (for example "Aciertos del motor: 87 % (174 de 200)"). It is loaded when the page opens and updated from the response of an import, a category correction or "Aplicar reglas". It is not shown when there are no transactions.
 - Below that figure, a table titled "Por banco" shows the same percentage, hits and total for each bank that has transactions. It is updated and hidden together with the overall figure.
@@ -22,7 +23,7 @@ The application has a minimalist dark design for desktop screens, built with Tai
 - The "Aplicar reglas" button categorizes the stored transactions again with the current rules, shows how many changed category and reloads the list. A message is shown if the rules cannot be applied or, after applying them, the list cannot be reloaded. These messages are cleared by the next import or category correction.
 - The stored transactions are loaded when the page opens.
 - The interface is in Spanish only; English is planned.
-- Every color is defined once, in `src/index.css` (the logo, an SVG file, carries its own). A light theme is planned; Recharts is part of the planned stack and is not installed.
+- Every color is defined once, in `src/index.css` (the logo, an SVG file, carries its own). A light theme is planned.
 
 ## Technology
 
@@ -33,6 +34,7 @@ The application has a minimalist dark design for desktop screens, built with Tai
 | Build and development server | Vite |
 | Navigation | React Router ([ADR-0008](../../docs/adr/0008-react-router-for-navigation.md)) |
 | Styles and components | Tailwind CSS, shadcn/ui on Base UI and Lucide icons ([ADR-0009](../../docs/adr/0009-tailwind-and-shadcn-for-styling.md)) |
+| Charts | Recharts |
 | Tests | Vitest, React Testing Library and jsdom ([ADR-0005](../../docs/adr/0005-vitest-for-frontend-tests.md)) |
 | Linter | oxlint |
 
@@ -49,12 +51,18 @@ src/SignUpPage.tsx        Sign-up page
 src/AuthLayout.tsx        Frame shared by the log-in and sign-up pages
 src/TransactionsPage.tsx  Transactions page: import, table and corrections
 src/RulesPage.tsx         Rules page: the list of rules
+src/SummaryPage.tsx       Summary page: loads the summary and lays out the charts
+src/*Chart.tsx            One component per kind of chart of the summary page
+src/ChartCard.tsx         Card and title shared by the charts
+src/chartStyles.tsx       Styles shared by the charts
+src/ChartNav.tsx          Quick access to the charts
 src/SignUpForm.tsx        Sign-up form
 src/LogInForm.tsx         Log-in form
 src/App.test.tsx          Tests of the log-in and transactions pages
 src/RulesPage.test.tsx    Tests of the rules page and the navigation
+src/SummaryPage.test.tsx  Tests of the summary page
 src/messages.ts           Translation of the API codes into user-facing text
-src/format.ts             Spanish format of dates and amounts
+src/format.ts             Spanish format of dates, months, amounts and percentages
 src/Message.tsx           Error and success messages
 src/index.css             Color palette and base styles
 src/components/ui/        shadcn/ui components
