@@ -22,7 +22,8 @@ function isHistory(value: Partial<History> | null): value is History {
 
 const allBanks = Object.keys(bankNames) as Bank[]
 
-// A preference of this page: moving money between own accounts is rarely what one wants to follow.
+// A preference of this page: internal movements are rarely what one wants to follow.
+// Savings stay chosen on purpose, although the summary also treats them as moves between own accounts.
 const initialCategories: Category[] = (Object.keys(categoryNames) as Category[]).filter((category) => category !== 'Internal')
 
 function YearTotals({ rows }: { rows: MonthlyMovement[] }) {

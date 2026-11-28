@@ -314,3 +314,28 @@ it('says when nothing is chosen', async () => {
 
   expect(activeFilters()).toEqual(['Ninguna categoría', 'Ningún banco'])
 })
+
+// Focusing a chart with the keyboard opens the tooltip of its first month.
+async function focusChart(name: string) {
+  const chart = within(await screen.findByRole('region', { name }))
+  fireEvent.focus(await chart.findByRole('application'))
+  return chart
+}
+
+it('says the chosen filters leave a month without movements', async () => {
+  renderHistory({ month: '2026-03-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+
+  const chart = await focusChart('Gasto y ganancia')
+
+  expect(await chart.findByText('Sin movimientos con los filtros elegidos')).toBeDefined()
+})
+
+it('announces the notice of an empty month to screen readers', async () => {
+  renderHistory({ month: '2026-03-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+
+  const chart = await focusChart('Gasto y ganancia')
+
+  const notice = await chart.findByRole('status')
+  expect(notice.textContent).toContain('Sin movimientos con los filtros elegidos')
+  expect(notice.getAttribute('aria-live')).toBe('assertive')
+})

@@ -15,9 +15,10 @@ function MonthTooltip(props: TooltipContentProps) {
   const month: Props['months'][number] | undefined = props.payload[0]?.payload
   if (!props.active || month?.movements !== 0) return <DefaultTooltipContent {...props} />
   return (
-    <div className="rounded-sm border bg-card p-2.5">
+    // The same announcement as the default content, which this notice replaces.
+    <div role="status" aria-live="assertive" className="rounded-sm border bg-card p-2.5">
       <p>{month.name}</p>
-      <p className="text-muted-foreground">Sin movimientos en este mes</p>
+      <p className="text-muted-foreground">Sin movimientos con los filtros elegidos</p>
     </div>
   )
 }
