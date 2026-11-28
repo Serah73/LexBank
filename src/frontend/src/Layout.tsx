@@ -27,6 +27,9 @@ function Layout() {
           <NavLink to="/summary" className={linkClassName}>
             Resumen
           </NavLink>
+          <NavLink to="/history" className={linkClassName}>
+            Histórico
+          </NavLink>
           <NavLink to="/rules" className={linkClassName}>
             Reglas
           </NavLink>

@@ -39,6 +39,8 @@ export type SignUpError = 'EmailAlreadyRegistered' | 'InvalidEmail' | 'InvalidPa
 
 export type SummaryLoadError = 'SummaryLoadFailed'
 
+export type HistoryLoadError = 'HistoryLoadFailed'
+
 export type CorrectionError = 'CorrectionFailed'
 
 export type RuleError = 'InvalidRulePattern' | 'RuleAlreadyExists' | 'RuleCreationFailed' | 'RuleUpdateFailed'
@@ -137,6 +139,10 @@ export const rulesLoadErrorMessages: Record<RulesLoadError, string> = {
 
 export const summaryLoadErrorMessages: Record<SummaryLoadError, string> = {
   SummaryLoadFailed: 'No se pudo cargar el resumen',
+}
+
+export const historyLoadErrorMessages: Record<HistoryLoadError, string> = {
+  HistoryLoadFailed: 'No se pudo cargar el histórico',
 }
 
 export const correctionErrorMessages: Record<CorrectionError, string> = {
