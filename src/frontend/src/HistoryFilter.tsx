@@ -18,7 +18,7 @@ function HistoryFilter<T extends string>({ title, names, chosen, onChange, class
 
   return (
     <fieldset>
-      <legend className="mb-2 font-medium">{title}</legend>
+      <legend className="mb-3 text-lg font-medium">{title}</legend>
       <div className="mb-2 flex gap-2">
         <Button variant="outline" size="sm" onClick={() => onChange(codes)}>
           {allLabel}

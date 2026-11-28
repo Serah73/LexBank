@@ -132,6 +132,12 @@ it('shows the totals of the chosen year and switches to another year with transa
   expect(await screen.findAllByText('may 2024')).not.toHaveLength(0)
 })
 
+const filtersToggle = () => screen.getByRole('button', { name: 'Filtros' })
+
+async function openFilters() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Filtros' }))
+}
+
 function checkboxes(group: string) {
   return within(screen.getByRole('group', { name: group })).getAllByRole('checkbox') as HTMLInputElement[]
 }
@@ -149,7 +155,7 @@ it('chooses every bank and every category except internal movements at first', a
     { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
   )
 
-  await screen.findByRole('group', { name: 'Categorías' })
+  await openFilters()
 
   expect(checkboxes('Categorías')).toHaveLength(19)
   expect(uncheckedNames('Categorías')).toEqual(['Movimientos internos'])
@@ -165,7 +171,7 @@ it('shows the totals of the chosen categories and banks only', async () => {
     { month: '2026-02-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
     { month: '2026-03-01', category: 'Internal', bank: 'Ruralvia', incoming: 40, incomingCount: 1 },
   )
-  await screen.findByRole('group', { name: 'Categorías' })
+  await openFilters()
   const check = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
   expect(totals()).toEqual(['140,00\u00a0€', '0,00\u00a0€', '4'])
 
@@ -194,7 +200,8 @@ it('chooses every category or none at once', async () => {
     { month: '2026-01-01', category: 'Internal', bank: 'Ruralvia', outgoing: 40, outgoingCount: 1 },
     { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
   )
-  const group = within(await screen.findByRole('group', { name: 'Categorías' }))
+  await openFilters()
+  const group = within(screen.getByRole('group', { name: 'Categorías' }))
 
   fireEvent.click(group.getByRole('button', { name: 'Ninguna' }))
 
@@ -212,7 +219,8 @@ it('chooses every bank or none at once', async () => {
     { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
     { month: '2026-01-01', category: 'Groceries', bank: 'Revolut', outgoing: 5, outgoingCount: 1 },
   )
-  const group = within(await screen.findByRole('group', { name: 'Bancos' }))
+  await openFilters()
+  const group = within(screen.getByRole('group', { name: 'Bancos' }))
 
   fireEvent.click(group.getByRole('button', { name: 'Ninguno' }))
 
@@ -223,4 +231,39 @@ it('chooses every bank or none at once', async () => {
 
   expect(uncheckedNames('Bancos')).toEqual([])
   expect(totals()).toEqual(['15,00\u00a0€', '0,00\u00a0€', '2'])
+})
+
+it('opens and closes the filters', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  const toggle = await screen.findByRole('button', { name: 'Filtros' })
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('group', { name: 'Categorías' })).toBeNull()
+
+  fireEvent.click(toggle)
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('group', { name: 'Categorías' })).toBeDefined()
+  expect(screen.getByRole('group', { name: 'Bancos' })).toBeDefined()
+
+  fireEvent.click(toggle)
+
+  expect(screen.queryByRole('group', { name: 'Categorías' })).toBeNull()
+})
+
+it('keeps the choice after closing the filters', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Home', bank: 'Ruralvia', outgoing: 5, outgoingCount: 1 },
+  )
+  await openFilters()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Supermercado' }))
+
+  fireEvent.click(filtersToggle())
+
+  expect(totals()).toEqual(['5,00\u00a0€', '0,00\u00a0€', '1'])
+
+  fireEvent.click(filtersToggle())
+
+  expect(uncheckedNames('Categorías')).toEqual(['Movimientos internos', 'Supermercado'])
 })

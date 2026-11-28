@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Card, CardContent } from '@/components/ui/card'
+import FiltersPanel from './FiltersPanel'
 import { formatAmount } from './format'
 import HistoryChart from './HistoryChart'
 import HistoryFilter from './HistoryFilter'
@@ -122,28 +123,27 @@ function HistoryPage() {
               ))}
             </select>
           </label>
-          <Card>
-            <CardContent className="flex flex-col gap-4">
-              <HistoryFilter
-                title="Categorías"
-                allLabel="Todas"
-                noneLabel="Ninguna"
-                names={categoryNames}
-                chosen={categories}
-                onChange={setCategories}
-                className="grid grid-cols-2 gap-2 lg:grid-cols-4"
-              />
-              <HistoryFilter
-                title="Bancos"
-                allLabel="Todos"
-                noneLabel="Ninguno"
-                names={bankNames}
-                chosen={banks}
-                onChange={setBanks}
-                className="flex gap-6"
-              />
-            </CardContent>
-          </Card>
+          <FiltersPanel>
+            <HistoryFilter
+              title="Categorías"
+              allLabel="Todas"
+              noneLabel="Ninguna"
+              names={categoryNames}
+              chosen={categories}
+              onChange={setCategories}
+              className="grid grid-cols-2 gap-2 lg:grid-cols-4"
+            />
+            <hr className="my-4" />
+            <HistoryFilter
+              title="Bancos"
+              allLabel="Todos"
+              noneLabel="Ninguno"
+              names={bankNames}
+              chosen={banks}
+              onChange={setBanks}
+              className="flex gap-6"
+            />
+          </FiltersPanel>
           <YearTotals rows={rows} />
           <HistoryCharts year={year} rows={rows} />
         </>
