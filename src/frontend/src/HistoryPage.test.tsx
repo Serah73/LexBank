@@ -269,3 +269,48 @@ it('keeps the choice after closing the filters', async () => {
 
   expect(uncheckedNames('Categorías')).toEqual(['Movimientos internos', 'Supermercado'])
 })
+
+const activeFilters = () =>
+  within(screen.getByRole('list', { name: 'Filtros activos' }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent)
+
+it('shows how much is chosen while the filters are closed', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  await screen.findByRole('button', { name: 'Filtros' })
+
+  expect(activeFilters()).toContain('18 de 19 categorías')
+
+  fireEvent.click(filtersToggle())
+
+  expect(screen.queryByRole('list', { name: 'Filtros activos' })).toBeNull()
+})
+
+it('shows a tag for each choice when there are three or fewer', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  await openFilters()
+  const check = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ninguna' }))
+  for (const name of ['Viajes', 'Supermercado', 'Hogar']) check(name)
+
+  fireEvent.click(filtersToggle())
+
+  expect(activeFilters()).toEqual(['Supermercado', 'Hogar', 'Viajes', 'Ruralvía', 'Revolut'])
+
+  fireEvent.click(filtersToggle())
+  check('Mascotas')
+  fireEvent.click(filtersToggle())
+
+  expect(activeFilters()).toEqual(['4 de 19 categorías', 'Ruralvía', 'Revolut'])
+})
+
+it('says when nothing is chosen', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  await openFilters()
+  fireEvent.click(screen.getByRole('button', { name: 'Ninguna' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ninguno' }))
+
+  fireEvent.click(filtersToggle())
+
+  expect(activeFilters()).toEqual(['Ninguna categoría', 'Ningún banco'])
+})

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Card, CardContent } from '@/components/ui/card'
+import FilterSummary from './FilterSummary'
 import FiltersPanel from './FiltersPanel'
 import { formatAmount } from './format'
 import HistoryChart from './HistoryChart'
@@ -123,7 +124,16 @@ function HistoryPage() {
               ))}
             </select>
           </label>
-          <FiltersPanel>
+          <FiltersPanel
+            summary={
+              <FilterSummary
+                groups={[
+                  { names: categoryNames, chosen: categories, plural: 'categorías', none: 'Ninguna categoría' },
+                  { names: bankNames, chosen: banks, plural: 'bancos', none: 'Ningún banco' },
+                ]}
+              />
+            }
+          >
             <HistoryFilter
               title="Categorías"
               allLabel="Todas"

@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 
 // Closed at first, so the figures are in sight. The content stays mounted while closed.
-function FiltersPanel({ children }: { children: ReactNode }) {
+function FiltersPanel({ summary, children }: { summary: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -19,6 +19,7 @@ function FiltersPanel({ children }: { children: ReactNode }) {
           Filtros
           <ChevronDown aria-hidden className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
+        {!open && summary}
         <div hidden={!open}>
           <hr className="my-4" />
           {children}
