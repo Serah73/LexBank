@@ -36,6 +36,7 @@ The system deliberately does **not** use artificial intelligence or machine lear
 - **Users:** several users with email and password sign-up; each user sees only their own data. There are no roles.
 - **Shared knowledge:** categories and rules are common to all users; rules created from corrections join the common set.
 - **Accuracy:** a transaction counts as a hit when its category equals the category of the rule the engine currently assigns to it; a transaction without a rule counts as a miss. A transaction that has a rule and has not been corrected therefore counts as a hit, so a wrong category that nobody corrects is not detected. The figure measures how well the current rules agree with the categories of the user, not how often the engine was right the first time: a miss disappears once a rule covers the correction and is applied. Each user sees the accuracy over their own transactions, overall and by bank. It is not broken down by category, because a correction moves a transaction to another category, so a miss would appear away from the rule that failed.
+- **Spending summary:** every transaction counts as income, spending or a movement between the user's own accounts, according to its category (an uncategorized amount counts as income when positive and as spending when negative). Refunds reduce the spending of their category. Movements between own accounts (savings and internal) are left out of the income, spending and split figures, and are shown apart in the count of transactions, which in turn leaves out transfers sent and received. In the split of spending and gains, each category appears on the side given by its net amount.
 - **Currency:** every amount is in EUR; there is no multi-currency support and no conversion.
 - **Languages:** the user interface is offered in Spanish (default) and English. The API returns stable codes, never user-facing text; the frontend translates them.
 - **Connectivity:** always online; there is no offline mode.
@@ -65,8 +66,7 @@ flowchart LR
 | Area | Technologies |
 |---|---|
 | Backend | ASP.NET Core 8, EF Core 8, SQL Server, ClosedXML |
-| Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui |
-| Frontend (planned) | Recharts |
+| Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui, Recharts |
 | Testing | xUnit (backend), Vitest and React Testing Library (frontend) |
 | Tooling | GitHub Actions, oxlint |
 
@@ -149,7 +149,7 @@ The project is under active development.
 | Viewing the list of rules, ordered by which one wins first | Implemented |
 | Editing and deleting rules | Planned |
 | Accuracy measurement of the categorization engine, overall and by bank | Implemented |
-| Spending charts | Planned |
+| Summary charts: split of spending and gains, spending by category, monthly balance and count of transactions | Implemented |
 | Spanish and English user interface | Planned (Spanish only for now) |
 | Desktop visual design with a dark theme | Implemented |
 | Light theme and theme switch | Planned |
