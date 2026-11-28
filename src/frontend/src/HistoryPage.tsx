@@ -26,8 +26,8 @@ const initialCategories: Category[] = (Object.keys(categoryNames) as Category[])
 function YearTotals({ rows }: { rows: MonthlyMovement[] }) {
   const total = addUp(rows)
   const figures = [
-    ['Total que sale', formatAmount(total.outgoing)],
-    ['Total que entra', formatAmount(total.incoming)],
+    ['Gasto total', formatAmount(total.outgoing)],
+    ['Ganancia total', formatAmount(total.incoming)],
     ['Total de movimientos', String(total.outgoingCount + total.incomingCount)],
   ]
 
@@ -57,7 +57,7 @@ function HistoryCharts({ year, rows }: { year: string; rows: MonthlyMovement[] }
     <>
       <HistoryChart
         id="history-amounts"
-        title="Dinero que sale y entra"
+        title="Gasto y ganancia"
         months={months.map((m) => ({ name: m.name, movements: m.movements, out: m.outgoing, in: m.incoming }))}
         format={formatAmount}
       />
@@ -126,12 +126,22 @@ function HistoryPage() {
             <CardContent className="flex flex-col gap-4">
               <HistoryFilter
                 title="Categorías"
+                allLabel="Todas"
+                noneLabel="Ninguna"
                 names={categoryNames}
                 chosen={categories}
                 onChange={setCategories}
                 className="grid grid-cols-2 gap-2 lg:grid-cols-4"
               />
-              <HistoryFilter title="Bancos" names={bankNames} chosen={banks} onChange={setBanks} className="flex gap-6" />
+              <HistoryFilter
+                title="Bancos"
+                allLabel="Todos"
+                noneLabel="Ninguno"
+                names={bankNames}
+                chosen={banks}
+                onChange={setBanks}
+                className="flex gap-6"
+              />
             </CardContent>
           </Card>
           <YearTotals rows={rows} />

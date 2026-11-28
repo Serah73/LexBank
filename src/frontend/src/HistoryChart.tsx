@@ -38,8 +38,8 @@ function HistoryChart({ id, title, months, format }: Props) {
             content={MonthTooltip}
           />
           <Legend {...legendInBarOrder} />
-          <Bar dataKey="out" name="Sale de la cuenta" fill="var(--expense)" maxBarSize={24} radius={[4, 4, 0, 0]} />
-          <Bar dataKey="in" name="Entra en la cuenta" fill="var(--income)" maxBarSize={24} radius={[4, 4, 0, 0]} />
+          <Bar dataKey="out" name="Gasto" fill="var(--expense)" maxBarSize={24} radius={[4, 4, 0, 0]} />
+          <Bar dataKey="in" name="Ganancia" fill="var(--income)" maxBarSize={24} radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>

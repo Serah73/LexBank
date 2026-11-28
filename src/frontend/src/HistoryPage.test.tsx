@@ -99,7 +99,7 @@ it('shows every month of the most recent year in both charts', async () => {
     { month: '2026-03-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 20, outgoingCount: 1 },
   )
 
-  for (const name of ['Dinero que sale y entra', 'Número de movimientos']) {
+  for (const name of ['Gasto y ganancia', 'Número de movimientos']) {
     const chart = within(await screen.findByRole('region', { name }))
     const months = await chart.findAllByText(/^[a-z]{3,4} \d{4}$/)
     expect(months.map((m) => m.textContent)).toEqual(
@@ -109,7 +109,7 @@ it('shows every month of the most recent year in both charts', async () => {
 })
 
 function totals() {
-  return ['Total que sale', 'Total que entra', 'Total de movimientos'].map(
+  return ['Gasto total', 'Ganancia total', 'Total de movimientos'].map(
     (name) => screen.getByRole('status', { name }).textContent,
   )
 }
@@ -178,4 +178,49 @@ it('shows the totals of the chosen categories and banks only', async () => {
   check('Revolut')
 
   expect(totals()).toEqual(['130,00\u00a0€', '40,00\u00a0€', '4'])
+})
+
+it('names the amounts as spending and gain', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+
+  for (const name of ['Gasto y ganancia', 'Número de movimientos']) {
+    const chart = within(await screen.findByRole('region', { name }))
+    expect(chart.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Gasto', 'Ganancia'])
+  }
+})
+
+it('chooses every category or none at once', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'Internal', bank: 'Ruralvia', outgoing: 40, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+  )
+  const group = within(await screen.findByRole('group', { name: 'Categorías' }))
+
+  fireEvent.click(group.getByRole('button', { name: 'Ninguna' }))
+
+  expect(uncheckedNames('Categorías')).toHaveLength(19)
+  expect(totals()).toEqual(['0,00\u00a0€', '0,00\u00a0€', '0'])
+
+  fireEvent.click(group.getByRole('button', { name: 'Todas' }))
+
+  expect(uncheckedNames('Categorías')).toEqual([])
+  expect(totals()).toEqual(['50,00\u00a0€', '0,00\u00a0€', '2'])
+})
+
+it('chooses every bank or none at once', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Groceries', bank: 'Revolut', outgoing: 5, outgoingCount: 1 },
+  )
+  const group = within(await screen.findByRole('group', { name: 'Bancos' }))
+
+  fireEvent.click(group.getByRole('button', { name: 'Ninguno' }))
+
+  expect(uncheckedNames('Bancos')).toHaveLength(2)
+  expect(totals()).toEqual(['0,00\u00a0€', '0,00\u00a0€', '0'])
+
+  fireEvent.click(group.getByRole('button', { name: 'Todos' }))
+
+  expect(uncheckedNames('Bancos')).toEqual([])
+  expect(totals()).toEqual(['15,00\u00a0€', '0,00\u00a0€', '2'])
 })
