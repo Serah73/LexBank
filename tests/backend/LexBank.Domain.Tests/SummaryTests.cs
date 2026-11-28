@@ -167,6 +167,58 @@ public class SummaryTests
         Assert.Equal([new CategoryCount(Category.Groceries, 1, 0)], summary.CountByCategory);
     }
 
+    [Fact]
+    public void From_CategoryNets_SplitIntoSpendingAndGainShares()
+    {
+        var summary = Summary.From(
+        [
+            Movement(Category.Salary, 1500m),
+            Movement(Category.Interest, 1m),
+            Movement(Category.Groceries, -80m),
+            Movement(Category.Groceries, 30m),
+            Movement(Category.Clothing, -50m),
+            Movement(Category.Clothing, 70m),
+            Movement(Category.TransfersOut, -10m),
+            Movement(Category.Savings, -200m),
+            Movement(Category.SavingsWithdrawal, 100m),
+            Movement(Category.Internal, -40m),
+        ]);
+
+        Assert.Equal(
+            [new CategoryShare(Category.Groceries, 50m), new CategoryShare(Category.TransfersOut, 10m)],
+            summary.SpendingShare);
+        Assert.Equal(
+            [new CategoryShare(Category.Interest, 1m), new CategoryShare(Category.Salary, 1500m), new CategoryShare(Category.Clothing, 20m)],
+            summary.GainShare);
+    }
+
+    [Fact]
+    public void From_UncategorizedAmounts_AreInBothShares()
+    {
+        var summary = Summary.From([Movement(Category.Uncategorized, -35m), Movement(Category.Uncategorized, 90m)]);
+
+        Assert.Equal([new CategoryShare(Category.Uncategorized, 35m)], summary.SpendingShare);
+        Assert.Equal([new CategoryShare(Category.Uncategorized, 90m)], summary.GainShare);
+    }
+
+    [Fact]
+    public void From_IncomeCategoryWithNegativeNet_IsInTheSpendingShare()
+    {
+        var summary = Summary.From([Movement(Category.TransfersIn, 25m), Movement(Category.TransfersIn, -40m)]);
+
+        Assert.Equal([new CategoryShare(Category.TransfersIn, 15m)], summary.SpendingShare);
+        Assert.Empty(summary.GainShare);
+    }
+
+    [Fact]
+    public void From_CategoryNettingZero_IsInNeitherShare()
+    {
+        var summary = Summary.From([Movement(Category.Clothing, -30m), Movement(Category.Clothing, 30m)]);
+
+        Assert.Empty(summary.SpendingShare);
+        Assert.Empty(summary.GainShare);
+    }
+
     private static Transaction Movement(Category category, decimal amount, DateOnly? date = null) =>
         new(date ?? new DateOnly(2026, 1, 15), "MOVEMENT", amount, 100m, Bank.Ruralvia, category);
 }

@@ -55,6 +55,23 @@ public class SummaryEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task GetSummary_StoredTransactions_ReturnsBothShares()
+    {
+        using var client = await ClientWithStoredAsync("ana@example.com",
+            new Transaction(new DateOnly(2025, 1, 10), "tj-mercadona finca espana", -23.40m, 100m, Bank.Ruralvia),
+            new Transaction(new DateOnly(2025, 1, 11), "zzz qqq", 50m, 150m, Bank.Ruralvia));
+
+        using var body = JsonDocument.Parse(await client.GetStringAsync("/api/transactions/summary"));
+
+        var spent = Assert.Single(body.RootElement.GetProperty("spendingShare").EnumerateArray());
+        Assert.Equal("Groceries", spent.GetProperty("category").GetString());
+        Assert.Equal(23.40m, spent.GetProperty("amount").GetDecimal());
+        var gained = Assert.Single(body.RootElement.GetProperty("gainShare").EnumerateArray());
+        Assert.Equal("Uncategorized", gained.GetProperty("category").GetString());
+        Assert.Equal(50m, gained.GetProperty("amount").GetDecimal());
+    }
+
+    [Fact]
     public async Task GetSummary_TwoUsers_ReturnsOnlyOwnTransactions()
     {
         using var other = await ClientWithStoredAsync("luis@example.com",

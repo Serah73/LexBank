@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import CategoryCountChart from './CategoryCountChart'
+import CategoryShareChart from './CategoryShareChart'
 import MonthlyBalanceChart from './MonthlyBalanceChart'
 import MonthlyDifferenceChart from './MonthlyDifferenceChart'
 import SpendingByCategoryChart from './SpendingByCategoryChart'
@@ -12,10 +13,13 @@ interface Summary {
   spendingByCategory: { category: Category; amount: number }[]
   byMonth: { month: string; income: number; spending: number; difference: number }[]
   countByCategory: { category: Category; outgoing: number; incoming: number; ownAccounts: boolean }[]
+  spendingShare: { category: Category; amount: number }[]
+  gainShare: { category: Category; amount: number }[]
 }
 
 function isSummary(value: Partial<Summary> | null): value is Summary {
-  return [value?.spendingByCategory, value?.byMonth, value?.countByCategory].every(Array.isArray)
+  const lists = [value?.spendingByCategory, value?.byMonth, value?.countByCategory, value?.spendingShare, value?.gainShare]
+  return lists.every(Array.isArray)
 }
 
 // Any list may be empty on its own: transfers are not counted and own accounts are in no month.
@@ -51,6 +55,10 @@ function SummaryPage() {
       )}
       {summary && !isEmpty(summary) && (
         <>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <CategoryShareChart id="spending-share" title="Reparto de gastos" share={summary.spendingShare} />
+            <CategoryShareChart id="gain-share" title="Reparto de ganancias" share={summary.gainShare} />
+          </div>
           <SpendingByCategoryChart spending={summary.spendingByCategory} />
           {/* Both read by month: side by side when the window is wide enough. */}
           <div className="grid gap-4 xl:grid-cols-2">

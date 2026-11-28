@@ -27,6 +27,15 @@
   /* Movements between the user's own accounts: dark leaving, light entering. */
   --own-outgoing: #7560cc;
   --own-incoming: #c07ee0;
+  /* Sectors of the share charts: they only tell categories apart, in this order. */
+  --share-1: #338ced;
+  --share-2: #e76624;
+  --share-3: #00a888;
+  --share-4: #d28e05;
+  --share-5: #e24d8b;
+  --share-6: #0aac23;
+  --share-7: #9887ef;
+  --share-rest: #8a8782;
 }
 
 /* Exposes the palette as Tailwind colors (bg-primary, text-income...). */

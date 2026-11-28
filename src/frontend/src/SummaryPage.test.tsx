@@ -8,7 +8,7 @@ afterEach(() => {
   window.history.pushState({}, '', '/')
 })
 
-const emptySummary = { spendingByCategory: [], byMonth: [], countByCategory: [] }
+const emptySummary = { spendingByCategory: [], byMonth: [], countByCategory: [], spendingShare: [], gainShare: [] }
 
 function stubSummary(answer: () => Response) {
   vi.stubGlobal(
@@ -33,7 +33,7 @@ class SizedResizeObserver {
 async function renderSummary(summary: object) {
   window.history.pushState({}, '', '/summary')
   vi.stubGlobal('ResizeObserver', SizedResizeObserver)
-  stubSummary(() => Response.json(summary))
+  stubSummary(() => Response.json({ ...emptySummary, ...summary }))
   render(<App />)
 }
 
@@ -87,6 +87,7 @@ it.each([
   ['the server answers an error', () => Promise.resolve(Response.json(emptySummary, { status: 500 }))],
   ['the answer is not a summary', () => Promise.resolve(Response.json({ countByCategory: [] }))],
   ['the answer is empty', () => Promise.resolve(Response.json(null))],
+  ['the answer lacks the shares', () => Promise.resolve(Response.json({ spendingByCategory: [], byMonth: [], countByCategory: [] }))],
 ])('shows an error when the summary cannot be loaded because %s', async (_, answer) => {
   window.history.pushState({}, '', '/summary')
   vi.stubGlobal('fetch', vi.fn(answer))
@@ -95,6 +96,69 @@ it.each([
 
   expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar el resumen')
   expect(window.location.pathname).toBe('/summary')
+})
+
+it('shows each share chart with its total', async () => {
+  await renderSummary({
+    spendingByCategory: [{ category: 'Groceries', amount: 50 }],
+    spendingShare: [
+      { category: 'Groceries', amount: 50 },
+      { category: 'Home', amount: 30 },
+    ],
+    gainShare: [{ category: 'Salary', amount: 1500 }],
+  })
+
+  const spent = await findChart('Reparto de gastos')
+  const gained = await findChart('Reparto de ganancias')
+
+  expect(spent.getByRole('status', { name: 'Total' }).textContent).toBe('80,00 €')
+  expect(gained.getByRole('status', { name: 'Total' }).textContent).toBe('1500,00 €')
+})
+
+it('lists each category of a share chart with its amount and percentage', async () => {
+  await renderSummary({
+    spendingShare: [
+      { category: 'Groceries', amount: 50 },
+      { category: 'Home', amount: 30 },
+    ],
+    spendingByCategory: [{ category: 'Groceries', amount: 50 }],
+  })
+
+  const chart = await findChart('Reparto de gastos')
+
+  expect(chart.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'Supermercado50,00 €62,5 %',
+    'Hogar30,00 €37,5 %',
+  ])
+})
+
+it('groups the smallest categories of a share chart', async () => {
+  const amounts = [
+    ['Pets', 2], ['Groceries', 40], ['Home', 30], ['Cash', 1], ['Health', 10],
+    ['Travel', 6], ['Restaurants', 5], ['Transport', 4], ['Clothing', 3],
+  ] as const
+  await renderSummary({
+    spendingShare: amounts.map(([category, amount]) => ({ category, amount })),
+    spendingByCategory: [{ category: 'Groceries', amount: 40 }],
+  })
+
+  const chart = await findChart('Reparto de gastos')
+
+  expect(chart.getAllByRole('listitem').map((item) => item.firstElementChild?.nextElementSibling?.textContent)).toEqual([
+    'Supermercado', 'Hogar', 'Salud', 'Viajes', 'Restaurantes', 'Transporte y vehículo', 'Ropa', 'Resto de categorías',
+  ])
+  expect(chart.getAllByRole('listitem').at(-1)?.textContent).toContain('3,00 €')
+})
+
+it('hides a share chart with nothing to split', async () => {
+  await renderSummary({
+    spendingShare: [{ category: 'Groceries', amount: 50 }],
+    spendingByCategory: [{ category: 'Groceries', amount: 50 }],
+  })
+
+  await findChart('Reparto de gastos')
+
+  expect(screen.queryByRole('region', { name: 'Reparto de ganancias' })).toBeNull()
 })
 
 it('shows the spending chart with the translated name of each category', async () => {

@@ -3,7 +3,9 @@ namespace LexBank.Domain;
 public record Summary(
     IReadOnlyList<CategorySpending> SpendingByCategory,
     IReadOnlyList<MonthBalance> ByMonth,
-    IReadOnlyList<CategoryCount> CountByCategory)
+    IReadOnlyList<CategoryCount> CountByCategory,
+    IReadOnlyList<CategoryShare> SpendingShare,
+    IReadOnlyList<CategoryShare> GainShare)
 {
     private enum Flow
     {
@@ -24,7 +26,13 @@ public record Summary(
         var counts = list.Where(t => t.Amount != 0 && t.Category is not (Category.TransfersOut or Category.TransfersIn))
             .GroupBy(t => t.Category).OrderBy(g => g.Key)
             .Select(g => new CategoryCount(g.Key, g.Count(t => t.Amount < 0), g.Count(t => t.Amount > 0)));
-        return new(spending.ToList(), byMonth.ToList(), counts.ToList());
+        // Grouping by flow too keeps the two signs of Uncategorized apart.
+        var nets = list.Where(t => FlowOf(t) != Flow.OwnAccounts)
+            .GroupBy(t => (t.Category, Flow: FlowOf(t))).OrderBy(g => g.Key.Category)
+            .Select(g => (g.Key.Category, Amount: g.Sum(t => t.Amount))).ToList();
+        var spendingShare = nets.Where(n => n.Amount < 0).Select(n => new CategoryShare(n.Category, -n.Amount));
+        var gainShare = nets.Where(n => n.Amount > 0).Select(n => new CategoryShare(n.Category, n.Amount));
+        return new(spending.ToList(), byMonth.ToList(), counts.ToList(), spendingShare.ToList(), gainShare.ToList());
     }
 
     // The amount only matters without a category, which is never an own account.
