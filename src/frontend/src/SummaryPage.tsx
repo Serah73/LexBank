@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import CategoryCountChart from './CategoryCountChart'
 import MonthlyBalanceChart from './MonthlyBalanceChart'
+import MonthlyDifferenceChart from './MonthlyDifferenceChart'
 import SpendingByCategoryChart from './SpendingByCategoryChart'
 import { ErrorMessage } from './Message'
 import { summaryLoadErrorMessages } from './messages'
@@ -46,7 +47,11 @@ function SummaryPage() {
       {summary && summary.countByCategory.length > 0 && (
         <>
           <SpendingByCategoryChart spending={summary.spendingByCategory} />
-          <MonthlyBalanceChart months={summary.byMonth} />
+          {/* Both read by month: side by side when the window is wide enough. */}
+          <div className="grid gap-4 xl:grid-cols-2">
+            <MonthlyBalanceChart months={summary.byMonth} />
+            <MonthlyDifferenceChart months={summary.byMonth} />
+          </div>
           <CategoryCountChart counts={summary.countByCategory} />
         </>
       )}

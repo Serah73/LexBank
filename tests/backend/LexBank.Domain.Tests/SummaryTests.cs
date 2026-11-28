@@ -136,6 +136,24 @@ public class SummaryTests
         Assert.Equal([new CategoryCount(Category.Groceries, 1, 0)], summary.CountByCategory);
     }
 
+    [Fact]
+    public void From_OwnAccountCategories_AreMarkedInTheCounts()
+    {
+        var summary = Summary.From(
+        [
+            Movement(Category.Savings, -200m),
+            Movement(Category.SavingsWithdrawal, 100m),
+            Movement(Category.Internal, -40m),
+            Movement(Category.Salary, 1500m),
+            Movement(Category.Groceries, -20m),
+            Movement(Category.Uncategorized, 90m),
+        ]);
+
+        Assert.Equal(
+            [Category.Savings, Category.SavingsWithdrawal, Category.Internal],
+            summary.CountByCategory.Where(c => c.OwnAccounts).Select(c => c.Category).Order());
+    }
+
     private static Transaction Movement(Category category, decimal amount, DateOnly? date = null) =>
         new(date ?? new DateOnly(2026, 1, 15), "MOVEMENT", amount, 100m, Bank.Ruralvia, category);
 }

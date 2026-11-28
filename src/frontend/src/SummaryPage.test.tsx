@@ -103,7 +103,7 @@ it('shows the spending chart with the translated name of each category', async (
   expect(chart.queryByText('Groceries')).toBeNull()
 })
 
-it('shows the monthly chart with each month in order and its income, spending and difference series', async () => {
+it('shows the monthly chart with each month in order and its income and spending series', async () => {
   await renderSummary({
     spendingByCategory: [],
     byMonth: [
@@ -117,7 +117,8 @@ it('shows the monthly chart with each month in order and its income, spending an
 
   const months = await chart.findAllByText(/^[a-z]{3} \d{4}$/)
   expect(months.map((m) => m.textContent)).toEqual(['dic 2025', 'ene 2026'])
-  for (const series of ['Ingresos', 'Gastos', 'Diferencia']) expect(chart.getByText(series)).toBeDefined()
+  for (const series of ['Ingresos', 'Gastos']) expect(chart.getByText(series)).toBeDefined()
+  expect(chart.queryByText('Diferencia')).toBeNull()
 })
 
 it('shows the count chart with each category and its outgoing and incoming series', async () => {
@@ -135,4 +136,20 @@ it('shows the count chart with each category and its outgoing and incoming serie
   expect(await chart.findByText('Ahorro')).toBeDefined()
   expect(chart.getByText('Supermercado')).toBeDefined()
   for (const series of ['Salidas', 'Entradas']) expect(chart.getByText(series)).toBeDefined()
+})
+
+it('shows the difference chart with each month in order', async () => {
+  await renderSummary({
+    spendingByCategory: [],
+    byMonth: [
+      { month: '2025-12-01', income: 1500, spending: 600, difference: 900 },
+      { month: '2026-01-01', income: 1000, spending: 1300, difference: -300 },
+    ],
+    countByCategory: [{ category: 'Salary', outgoing: 0, incoming: 2 }],
+  })
+
+  const chart = await findChart('Superávit o déficit por mes')
+
+  const months = await chart.findAllByText(/^[a-z]{3} \d{4}$/)
+  expect(months.map((m) => m.textContent)).toEqual(['dic 2025', 'ene 2026'])
 })

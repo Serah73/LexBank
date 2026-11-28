@@ -25,15 +25,20 @@ public record Summary(
         return new(spending.ToList(), byMonth.ToList(), counts.ToList());
     }
 
+    // The amount only matters without a category, which is never an own account.
+    internal static bool IsOwnAccounts(Category category) => FlowOf(category, 0) == Flow.OwnAccounts;
+
     private static decimal Total(IEnumerable<Transaction> transactions, Flow flow) =>
         transactions.Where(t => FlowOf(t) == flow).Sum(t => t.Amount);
 
-    private static Flow FlowOf(Transaction transaction) => transaction.Category switch
+    private static Flow FlowOf(Transaction transaction) => FlowOf(transaction.Category, transaction.Amount);
+
+    private static Flow FlowOf(Category category, decimal amount) => category switch
     {
         Category.Interest or Category.Salary or Category.TransfersIn => Flow.Income,
         Category.Savings or Category.SavingsWithdrawal or Category.Internal => Flow.OwnAccounts,
         // Without a category a refund cannot be told apart from income, so the sign decides.
-        Category.Uncategorized when transaction.Amount >= 0 => Flow.Income,
+        Category.Uncategorized when amount >= 0 => Flow.Income,
         _ => Flow.Spending,
     };
 }

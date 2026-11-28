@@ -1,9 +1,9 @@
-import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatAmount, formatMonth } from './format'
 
 interface Props {
-  months: { month: string; income: number; spending: number; difference: number }[]
+  months: { month: string; income: number; spending: number }[]
 }
 
 function MonthlyBalanceChart({ months }: Props) {
@@ -17,7 +17,7 @@ function MonthlyBalanceChart({ months }: Props) {
             Balance mensual
           </h2>
           <ResponsiveContainer width="100%" height={320}>
-            <ComposedChart data={data} barGap={2}>
+            <BarChart data={data} barGap={2}>
               <CartesianGrid vertical={false} stroke="var(--border)" />
               <XAxis dataKey="name" tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} />
               <YAxis width={90} tickFormatter={formatAmount} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} />
@@ -31,9 +31,7 @@ function MonthlyBalanceChart({ months }: Props) {
               <Legend formatter={(value) => <span className="text-foreground">{value}</span>} />
               <Bar dataKey="income" name="Ingresos" fill="var(--income)" maxBarSize={32} radius={[4, 4, 0, 0]} />
               <Bar dataKey="spending" name="Gastos" fill="var(--expense)" maxBarSize={32} radius={[4, 4, 0, 0]} />
-              {/* Neutral: the difference is neither income nor spending. */}
-              <Line dataKey="difference" name="Diferencia" stroke="var(--foreground)" strokeWidth={2} dot={{ r: 4 }} />
-            </ComposedChart>
+            </BarChart>
           </ResponsiveContainer>
         </CardContent>
       </Card>

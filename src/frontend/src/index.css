@@ -22,8 +22,7 @@
   --input: #3a3a40;
   --ring: #bca6f2;
   --income: #7fc8a0;
-  /* Same value as --destructive by chance: one means spending, the other errors. */
-  --expense: #f0a46c;
+  --expense: #e66767;
   --destructive: #f0a46c;
   /* Direction of a movement, whatever it means: money out or money in. */
   --outgoing: #d55181;
