@@ -23,12 +23,14 @@ function MonthlyBalanceChart({ months }: Props) {
               <YAxis width={90} tickFormatter={formatAmount} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} />
               <ReferenceLine y={0} stroke="var(--foreground)" />
               <Tooltip
+                // Not alphabetical: the same order as the bars, like the legend.
+                itemSorter={() => 0}
                 formatter={(value) => formatAmount(Number(value))}
                 cursor={{ fill: 'var(--muted)' }}
                 contentStyle={{ background: 'var(--card)', borderColor: 'var(--border)' }}
                 itemStyle={{ color: 'var(--foreground)' }}
               />
-              <Legend formatter={(value) => <span className="text-foreground">{value}</span>} />
+              <Legend itemSorter={null} formatter={(value) => <span className="text-foreground">{value}</span>} />
               <Bar dataKey="income" name="Ingresos" fill="var(--income)" maxBarSize={32} radius={[4, 4, 0, 0]} />
               <Bar dataKey="spending" name="Gastos" fill="var(--expense)" maxBarSize={32} radius={[4, 4, 0, 0]} />
             </BarChart>

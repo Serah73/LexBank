@@ -82,6 +82,40 @@ it('shows the charts when there are only transfers', async () => {
   expect(screen.queryByText('Todavía no hay movimientos que resumir')).toBeNull()
 })
 
+it('hides each chart that has nothing to show', async () => {
+  await renderSummary({ countByCategory: [{ category: 'Savings', outgoing: 2, incoming: 0, ownAccounts: true }] })
+
+  await findChart('Movimientos por categoría')
+
+  for (const name of ['Gasto por categoría', 'Balance mensual', 'Superávit o déficit por mes']) {
+    expect(screen.queryByRole('region', { name })).toBeNull()
+  }
+  cleanup()
+  await renderSummary({ spendingByCategory: [{ category: 'TransfersOut', amount: 30 }] })
+
+  await findChart('Gasto por categoría')
+  expect(screen.queryByRole('region', { name: 'Movimientos por categoría' })).toBeNull()
+})
+
+it('lists the legends in the order of the bars', async () => {
+  await renderSummary({
+    byMonth: [{ month: '2026-01-01', income: 1000, spending: 300, difference: 700 }],
+    countByCategory: [{ category: 'Groceries', outgoing: 1, incoming: 1, ownAccounts: false }],
+  })
+
+  const balance = await findChart('Balance mensual')
+  const counts = await findChart('Movimientos por categoría')
+
+  const legend = (chart: typeof balance) => chart.getAllByRole('listitem').map((item) => item.textContent)
+  expect(legend(balance)).toEqual(['Ingresos', 'Gastos'])
+  expect(legend(counts)).toEqual([
+    'Sale de la cuenta',
+    'Entra en la cuenta',
+    'Sale de la cuenta (entre cuentas propias)',
+    'Entra en la cuenta (entre cuentas propias)',
+  ])
+})
+
 it.each([
   ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
   ['the server answers an error', () => Promise.resolve(Response.json(emptySummary, { status: 500 }))],

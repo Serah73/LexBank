@@ -55,10 +55,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-income: var(--income);
-  --color-expense: var(--expense);
   --color-destructive: var(--destructive);
-  --color-own-outgoing: var(--own-outgoing);
-  --color-own-incoming: var(--own-incoming);
 }
 
 @layer base {

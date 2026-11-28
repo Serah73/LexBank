@@ -59,13 +59,15 @@ function SummaryPage() {
             <CategoryShareChart id="spending-share" title="Reparto de gastos" share={summary.spendingShare} />
             <CategoryShareChart id="gain-share" title="Reparto de ganancias" share={summary.gainShare} />
           </div>
-          <SpendingByCategoryChart spending={summary.spendingByCategory} />
+          {summary.spendingByCategory.length > 0 && <SpendingByCategoryChart spending={summary.spendingByCategory} />}
           {/* Both read by month: side by side when the window is wide enough. */}
-          <div className="grid gap-4 xl:grid-cols-2">
-            <MonthlyBalanceChart months={summary.byMonth} />
-            <MonthlyDifferenceChart months={summary.byMonth} />
-          </div>
-          <CategoryCountChart counts={summary.countByCategory} />
+          {summary.byMonth.length > 0 && (
+            <div className="grid gap-4 xl:grid-cols-2">
+              <MonthlyBalanceChart months={summary.byMonth} />
+              <MonthlyDifferenceChart months={summary.byMonth} />
+            </div>
+          )}
+          {summary.countByCategory.length > 0 && <CategoryCountChart counts={summary.countByCategory} />}
         </>
       )}
     </main>
