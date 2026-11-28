@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import CategoryCountChart from './CategoryCountChart'
 import CategoryShareChart from './CategoryShareChart'
+import ChartNav from './ChartNav'
 import MonthlyBalanceChart from './MonthlyBalanceChart'
 import MonthlyDifferenceChart from './MonthlyDifferenceChart'
 import SpendingByCategoryChart from './SpendingByCategoryChart'
@@ -27,6 +28,16 @@ function isEmpty(summary: Summary) {
   return [summary.spendingByCategory, summary.byMonth, summary.countByCategory].every((list) => list.length === 0)
 }
 
+// The groups of charts on screen, in the order of the page.
+function chartGroups(summary: Summary) {
+  return [
+    { id: 'group-share', label: 'Reparto', shown: summary.spendingShare.length + summary.gainShare.length > 0 },
+    { id: 'group-spending', label: 'Gasto por categoría', shown: summary.spendingByCategory.length > 0 },
+    { id: 'group-monthly', label: 'Balance por mes', shown: summary.byMonth.length > 0 },
+    { id: 'group-count', label: 'Movimientos por categoría', shown: summary.countByCategory.length > 0 },
+  ].filter((group) => group.shown)
+}
+
 function SummaryPage() {
   const navigate = useNavigate()
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -47,7 +58,8 @@ function SummaryPage() {
   }, [navigate])
 
   return (
-    <main className="flex flex-col gap-4">
+    // The right padding keeps the quick access off the charts.
+    <main className="flex flex-col gap-4 pr-8">
       <h1 className="text-2xl font-semibold">Resumen</h1>
       {error && <ErrorMessage role="alert">{summaryLoadErrorMessages[error]}</ErrorMessage>}
       {summary && isEmpty(summary) && (
@@ -55,19 +67,28 @@ function SummaryPage() {
       )}
       {summary && !isEmpty(summary) && (
         <>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <ChartNav groups={chartGroups(summary)} />
+          <div id="group-share" className="grid gap-4 xl:grid-cols-2">
             <CategoryShareChart id="spending-share" title="Reparto de gastos" share={summary.spendingShare} />
             <CategoryShareChart id="gain-share" title="Reparto de ganancias" share={summary.gainShare} />
           </div>
-          {summary.spendingByCategory.length > 0 && <SpendingByCategoryChart spending={summary.spendingByCategory} />}
+          {summary.spendingByCategory.length > 0 && (
+            <div id="group-spending">
+              <SpendingByCategoryChart spending={summary.spendingByCategory} />
+            </div>
+          )}
           {/* Both read by month: side by side when the window is wide enough. */}
           {summary.byMonth.length > 0 && (
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div id="group-monthly" className="grid gap-4 xl:grid-cols-2">
               <MonthlyBalanceChart months={summary.byMonth} />
               <MonthlyDifferenceChart months={summary.byMonth} />
             </div>
           )}
-          {summary.countByCategory.length > 0 && <CategoryCountChart counts={summary.countByCategory} />}
+          {summary.countByCategory.length > 0 && (
+            <div id="group-count">
+              <CategoryCountChart counts={summary.countByCategory} />
+            </div>
+          )}
         </>
       )}
     </main>

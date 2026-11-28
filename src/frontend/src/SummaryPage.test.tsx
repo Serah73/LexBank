@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 
 afterEach(() => {
   cleanup()
+  observed.clear()
   vi.unstubAllGlobals()
   window.history.pushState({}, '', '/')
 })
@@ -30,9 +31,29 @@ class SizedResizeObserver {
   disconnect() {}
 }
 
+// jsdom does not tell what is on screen: the tests say which element came into view.
+const observed = new Map<Element, IntersectionObserverCallback>()
+
+class StubIntersectionObserver {
+  callback: IntersectionObserverCallback
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback
+  }
+  observe(element: Element) {
+    observed.set(element, this.callback)
+  }
+  disconnect() {}
+}
+
+function scrollTo(region: HTMLElement) {
+  const [target, callback] = [...observed].find(([element]) => element.contains(region))!
+  act(() => callback([{ target, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
+}
+
 async function renderSummary(summary: object) {
   window.history.pushState({}, '', '/summary')
   vi.stubGlobal('ResizeObserver', SizedResizeObserver)
+  vi.stubGlobal('IntersectionObserver', StubIntersectionObserver)
   stubSummary(() => Response.json({ ...emptySummary, ...summary }))
   render(<App />)
 }
@@ -114,6 +135,56 @@ it('lists the legends in the order of the bars', async () => {
     'Sale de la cuenta (entre cuentas propias)',
     'Entra en la cuenta (entre cuentas propias)',
   ])
+})
+
+it('shows a quick access for each group of charts on screen', async () => {
+  await renderSummary({
+    spendingShare: [{ category: 'Groceries', amount: 50 }],
+    byMonth: [{ month: '2026-01-01', income: 1000, spending: 50, difference: 950 }],
+    countByCategory: [{ category: 'Groceries', outgoing: 1, incoming: 0, ownAccounts: false }],
+  })
+
+  const quickAccess = within(await screen.findByRole('navigation', { name: 'Acceso rápido a los gráficos' }))
+
+  expect(quickAccess.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    'Reparto',
+    'Balance por mes',
+    'Movimientos por categoría',
+  ])
+})
+
+it('scrolls to a chart from its quick access', async () => {
+  // jsdom does not implement scrolling.
+  const scrollIntoView = vi.fn()
+  Element.prototype.scrollIntoView = scrollIntoView
+  await renderSummary({
+    spendingShare: [{ category: 'Groceries', amount: 50 }],
+    byMonth: [{ month: '2026-01-01', income: 1000, spending: 50, difference: 950 }],
+  })
+  const quickAccess = within(await screen.findByRole('navigation', { name: 'Acceso rápido a los gráficos' }))
+
+  fireEvent.click(quickAccess.getByRole('button', { name: 'Balance por mes' }))
+
+  expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+  const target = scrollIntoView.mock.contexts[0] as HTMLElement
+  expect(within(target).getByRole('region', { name: 'Balance mensual' })).toBeDefined()
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+})
+
+it('marks the quick access of the chart in view', async () => {
+  await renderSummary({
+    spendingShare: [{ category: 'Groceries', amount: 50 }],
+    byMonth: [{ month: '2026-01-01', income: 1000, spending: 50, difference: 950 }],
+  })
+  const quickAccess = within(await screen.findByRole('navigation', { name: 'Acceso rápido a los gráficos' }))
+  const current = () =>
+    quickAccess.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.textContent)
+
+  scrollTo(screen.getByRole('region', { name: 'Balance mensual' }))
+  expect(current()).toEqual(['Balance por mes'])
+
+  scrollTo(screen.getByRole('region', { name: 'Reparto de gastos' }))
+  expect(current()).toEqual(['Reparto'])
 })
 
 it.each([
