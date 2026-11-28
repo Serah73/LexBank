@@ -191,7 +191,9 @@ it('names the amounts as spending and gain', async () => {
 
   for (const name of ['Gasto y ganancia', 'Número de movimientos']) {
     const chart = within(await screen.findByRole('region', { name }))
-    expect(chart.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Gasto', 'Ganancia'])
+    // Recharts may draw the legend a moment after the chart.
+    const legend = await chart.findAllByRole('listitem')
+    expect(legend.map((item) => item.textContent)).toEqual(['Gasto', 'Ganancia'])
   }
 })
 

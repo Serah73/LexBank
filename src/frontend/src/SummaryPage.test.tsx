@@ -127,9 +127,10 @@ it('lists the legends in the order of the bars', async () => {
   const balance = await findChart('Balance mensual')
   const counts = await findChart('Movimientos por categoría')
 
-  const legend = (chart: typeof balance) => chart.getAllByRole('listitem').map((item) => item.textContent)
-  expect(legend(balance)).toEqual(['Ingresos', 'Gastos'])
-  expect(legend(counts)).toEqual([
+  // Recharts may draw the legend a moment after the chart.
+  const legend = async (chart: typeof balance) => (await chart.findAllByRole('listitem')).map((item) => item.textContent)
+  expect(await legend(balance)).toEqual(['Ingresos', 'Gastos'])
+  expect(await legend(counts)).toEqual([
     'Sale de la cuenta',
     'Entra en la cuenta',
     'Sale de la cuenta (entre cuentas propias)',
