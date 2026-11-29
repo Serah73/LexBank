@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import ChartCard from './ChartCard'
 import { axisTick, barCursor, gridStroke, legendInBarOrder, tooltipInBarOrder, tooltipStyles } from './chartStyles'
-import { categoryNames } from './messages'
+import { categoryNames, compareByName } from './messages'
 import type { Category } from './messages'
 
 interface Props {
@@ -11,10 +11,13 @@ interface Props {
 // Money leaving or entering the account, not spending and income: a refund comes in but is not income.
 function CategoryCountChart({ counts }: Props) {
   // Own accounts have their own series; the empty ones stay out of the tooltip.
-  const data = counts.map(({ category, outgoing, incoming, ownAccounts }) => ({
-    name: categoryNames[category],
-    ...(ownAccounts ? { ownOutgoing: outgoing, ownIncoming: incoming } : { outgoing, incoming }),
-  }))
+  const order = compareByName(categoryNames)
+  const data = [...counts]
+    .sort((a, b) => order(a.category, b.category))
+    .map(({ category, outgoing, incoming, ownAccounts }) => ({
+      name: categoryNames[category],
+      ...(ownAccounts ? { ownOutgoing: outgoing, ownIncoming: incoming } : { outgoing, incoming }),
+    }))
 
   return (
     <ChartCard id="count-by-category" title="Movimientos por categoría" subtitle="Número de movimientos según si el dinero sale o entra en la cuenta del extracto">

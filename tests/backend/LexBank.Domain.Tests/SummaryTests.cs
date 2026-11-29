@@ -92,6 +92,15 @@ public class SummaryTests
     }
 
     [Fact]
+    public void From_BizumReceived_CountsAsIncome()
+    {
+        var summary = Summary.From([Movement(Category.BizumIn, 25m)]);
+
+        var month = Assert.Single(summary.ByMonth);
+        Assert.Equal((25m, 0m), (month.Income, month.Spending));
+    }
+
+    [Fact]
     public void From_OwnAccountMovements_DoNotCountInAnyMonth()
     {
         var summary = Summary.From(
@@ -161,6 +170,19 @@ public class SummaryTests
         [
             Movement(Category.TransfersOut, -10m),
             Movement(Category.TransfersIn, 25m),
+            Movement(Category.Groceries, -20m),
+        ]);
+
+        Assert.Equal([new CategoryCount(Category.Groceries, 1, 0)], summary.CountByCategory);
+    }
+
+    [Fact]
+    public void From_BizumMovements_AreLeftOutOfTheCount()
+    {
+        var summary = Summary.From(
+        [
+            Movement(Category.BizumOut, -10m),
+            Movement(Category.BizumIn, 25m),
             Movement(Category.Groceries, -20m),
         ]);
 

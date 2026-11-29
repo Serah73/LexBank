@@ -22,7 +22,8 @@ Run from `src/frontend`.
 
 ## Conventions
 
-- **Colors:** defined only in `src/index.css`; use the token classes (`text-income`, `bg-card`), never color values. `public/lexbank_icon_light.svg` carries its own: change it with the palette. A color keeps one meaning across screens and charts, except the `share-*` tokens, which only tell sectors apart; validate a new chart color against `card` with the validator of the `dataviz` skill.
+- **Colors:** defined only in `src/index.css`; use the token classes (`text-income`, `bg-card`), never color values. A new color also needs its `--color-*` entry in `@theme`: without it the class does nothing, and tests do not notice. `public/lexbank_icon_light.svg` carries its own: change it with the palette. A color keeps one meaning across screens and charts, except the `share-*` tokens, which only tell sectors apart; validate a new chart color against `card` with the validator of the `dataviz` skill.
+- **Ordering:** order lists by displayed name with `compareByName` or `codesByName` (`messages.ts`), never by the order of the codes.
 - **Charts:** frame them with `ChartCard` and take the shared look from `chartStyles.tsx`. Recharts sorts legends and tooltips by name: use `legendInBarOrder` and `tooltipInBarOrder` to keep the order of the series. Custom tooltip content keeps `role="status"` and `aria-live="assertive"` (see `HistoryChart.tsx`). On the summary page, a new group of charts needs its entry in `chartGroups` (`SummaryPage.tsx`) and a wrapper with that id.
 - **Components:** add a shadcn component only when it is used (`npx shadcn@latest add <name>`); never run `shadcn init`, it would overwrite the palette. Show errors and successes with `ErrorMessage` and `SuccessMessage` (`Message.tsx`).
 - **Formats:** dates and amounts go through `format.ts`; `Intl` puts a non-breaking space (`\u00a0`) before `€`.
@@ -33,8 +34,9 @@ Run from `src/frontend`.
 - **API responses are untrusted:** check the shape of a response before using it (see `handleFileChange` in `TransactionsPage.tsx`).
 - **Language:** user-facing text is in Spanish (the default UI language) and hard-coded for now; English arrives with the multi-language story. Code, comments and test names stay in English.
 - **Accuracy:** `TransactionsPage.tsx` takes it from the response of each action that changes transactions, without requesting it again; a new action of that kind must do the same.
+- **Updated marks:** `TransactionsPage.tsx` clears them when applying the rules or an upload starts, a correction removes only its row's, and they are set only together with a successfully reloaded list. An action that replaces the list must increment `listVersion`, so that the late answers of an older one are dropped.
 - **Rule offer:** `RuleOfferForm` follows the form-error convention (`InvalidRulePattern` and `RuleAlreadyExists` under the pattern field, `RuleCreationFailed` as `role="alert"`). When `RuleAlreadyExists` carries a rule with another category, the form switches to a question to replace it; its failure is `RuleUpdateFailed`. `TransactionsPage.tsx` closes the offer when another correction starts and when an upload starts; leaving the page discards it. The suggested pattern is the description cut to whole words within 100 characters; that limit repeats `Rule.MaxPatternLength` and the `InvalidRulePattern` message, so change them together.
-- **Rule sentence:** `describeRule` in `messages.ts` repeats the backend's reading of the `*` wildcards in a pattern; if the pattern syntax changes, change both.
+- **Rule sentence:** `describeRule` and `abbreviatePattern` in `messages.ts` repeat the backend's reading of the `*` wildcards in a pattern; if the pattern syntax changes, change them with it.
 - **Types:** the interfaces in the frontend mirror the API contract (camelCase JSON, dates as `YYYY-MM-DD` strings). When an endpoint changes, update both sides in the same story.
 - **TypeScript settings:** `erasableSyntaxOnly` is on, so use union types of string literals instead of `enum`; `verbatimModuleSyntax` is on, so import types with `import type`.
 

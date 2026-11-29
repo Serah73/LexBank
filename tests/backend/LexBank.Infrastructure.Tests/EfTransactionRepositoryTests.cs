@@ -109,7 +109,7 @@ public class EfTransactionRepositoryTests : IDisposable
     public async Task ListAsync_StoredTransactionCategorizedByARule_ReturnsThatRuleWithoutDuplicatingIt()
     {
         var repository = new EfTransactionRepository(_context);
-        var rules = await new EfRuleRepository(_context).ListAsync();
+        var rules = await new EfRuleRepository(_context).ListAsync(Email);
         var rule = rules.Single(r => r.Pattern == "*mercadona*");
 
         await repository.AddAsync(Email,
@@ -126,7 +126,7 @@ public class EfTransactionRepositoryTests : IDisposable
     public async Task AddAsync_RuleChangedAfterItWasRead_StoresTheTransactionWithTheStoredRule()
     {
         var repository = new EfTransactionRepository(_context);
-        var rules = await new EfRuleRepository(_context).ListAsync();
+        var rules = await new EfRuleRepository(_context).ListAsync(Email);
         var staleRule = rules.Single(r => r.Pattern == "*mercadona*");
         await new EfRuleRepository(_context).UpdateAsync(staleRule with { Category = Category.Health });
 
@@ -145,7 +145,7 @@ public class EfTransactionRepositoryTests : IDisposable
     public async Task TryUpdateCategorizationAsync_TransactionUnchangedSinceItWasRead_StoresTheCategoryAndTheRule()
     {
         var repository = new EfTransactionRepository(_context);
-        var rule = (await new EfRuleRepository(_context).ListAsync()).Single(r => r.Pattern == "*mercadona*");
+        var rule = (await new EfRuleRepository(_context).ListAsync(Email)).Single(r => r.Pattern == "*mercadona*");
         await repository.AddAsync(Email, [new Transaction(new DateOnly(2025, 1, 10), "COMPRA", -10.00m, 100.00m, Bank.Ruralvia)]);
         var read = (await repository.ListAsync(Email)).Single();
 
@@ -162,7 +162,7 @@ public class EfTransactionRepositoryTests : IDisposable
     public async Task TryUpdateCategorizationAsync_TransactionCorrectedAfterItWasRead_KeepsTheCorrection()
     {
         var repository = new EfTransactionRepository(_context);
-        var rule = (await new EfRuleRepository(_context).ListAsync()).Single(r => r.Pattern == "*mercadona*");
+        var rule = (await new EfRuleRepository(_context).ListAsync(Email)).Single(r => r.Pattern == "*mercadona*");
         await repository.AddAsync(Email, [new Transaction(new DateOnly(2025, 1, 10), "COMPRA", -10.00m, 100.00m, Bank.Ruralvia)]);
         var read = (await repository.ListAsync(Email)).Single();
         await repository.UpdateAsync(Email, read.Correct(Category.Health));

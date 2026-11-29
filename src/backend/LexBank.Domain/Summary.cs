@@ -22,8 +22,9 @@ public record Summary(
         var byMonth = list.Where(t => FlowOf(t) != Flow.OwnAccounts)
             .GroupBy(t => new DateOnly(t.Date.Year, t.Date.Month, 1)).OrderBy(g => g.Key)
             .Select(g => new MonthBalance(g.Key, Total(g, Flow.Income), -Total(g, Flow.Spending)));
-        // Transfers are followed apart: the count is about the other categories.
-        var counts = list.Where(t => t.Amount != 0 && t.Category is not (Category.TransfersOut or Category.TransfersIn))
+        // Transfers and Bizum are followed apart: the count is about the other categories.
+        var counts = list.Where(t => t.Amount != 0
+                && t.Category is not (Category.TransfersOut or Category.TransfersIn or Category.BizumOut or Category.BizumIn))
             .GroupBy(t => t.Category).OrderBy(g => g.Key)
             .Select(g => new CategoryCount(g.Key, g.Count(t => t.Amount < 0), g.Count(t => t.Amount > 0)));
         // Grouping by flow too keeps the two signs of Uncategorized apart.
@@ -45,7 +46,7 @@ public record Summary(
 
     private static Flow FlowOf(Category category, decimal amount) => category switch
     {
-        Category.Interest or Category.Salary or Category.TransfersIn => Flow.Income,
+        Category.Interest or Category.Salary or Category.TransfersIn or Category.BizumIn => Flow.Income,
         Category.Savings or Category.SavingsWithdrawal or Category.Internal => Flow.OwnAccounts,
         // Without a category a refund cannot be told apart from income, so the sign decides.
         Category.Uncategorized when amount >= 0 => Flow.Income,

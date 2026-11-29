@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMovement } from './format'
-import { applyRulesErrorMessages, bankNames, categoryNames, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule,failedRowMessages, statementErrorMessages } from './messages'
+import { applyRulesErrorMessages, bankNames, categoryNames, codesByName, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule,failedRowMessages, statementErrorMessages } from './messages'
 import type { ApplyRulesError, Bank, Category, CorrectionError, FailedRowReason, Rule, StatementError } from './messages'
 import { ErrorMessage, SuccessMessage } from './Message'
 import RuleOfferForm from './RuleOfferForm'
@@ -68,12 +68,14 @@ function BankAccuracyTable({ banks }: { banks: NonNullable<Accuracy['byBank']> }
         </TableRow>
       </TableHeader>
       <TableBody>
-        {banks.map((group) => (
-          <TableRow key={group.bank}>
-            <TableCell>{bankNames[group.bank]}</TableCell>
-            <TableCell className="text-right tabular-nums">{describeHits(group.hits, group.total)}</TableCell>
-          </TableRow>
-        ))}
+        {[...banks]
+          .sort((a, b) => compareByName(bankNames)(a.bank, b.bank))
+          .map((group) => (
+            <TableRow key={group.bank}>
+              <TableCell>{bankNames[group.bank]}</TableCell>
+              <TableCell className="text-right tabular-nums">{describeHits(group.hits, group.total)}</TableCell>
+            </TableRow>
+          ))}
       </TableBody>
     </Table>
   )
@@ -89,6 +91,7 @@ function TransactionsPage() {
   const [correctionError, setCorrectionError] = useState<CorrectionError | null>(null)
 
   const [applied, setApplied] = useState<number | null>(null)
+  const [updatedIds, setUpdatedIds] = useState<number[]>([])
   const [applyError, setApplyError] = useState<ApplyRulesError | null>(null)
 
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
@@ -109,6 +112,9 @@ function TransactionsPage() {
       .catch(() => {})
   }, [navigate])
 
+  // Counts the actions that replace the list: the answers to an older one are dropped.
+  const listVersion = useRef(0)
+
   function showError(code: StatementError) {
     uploaded.current = true
     setTransactions([])
@@ -121,7 +127,9 @@ function TransactionsPage() {
     const file = event.target.files?.[0]
     if (!file) return
     event.target.value = ''
+    listVersion.current++
     setApplied(null)
+    setUpdatedIds([])
     setApplyError(null)
     setCorrectionError(null)
     setOffer(null)
@@ -152,6 +160,7 @@ function TransactionsPage() {
 
   async function handleCategoryChange(id: number, category: Category) {
     setApplied(null)
+    setUpdatedIds((current) => current.filter((updatedId) => updatedId !== id))
     setApplyError(null)
     setCorrectionError(null)
     setOffer(null)
@@ -182,28 +191,38 @@ function TransactionsPage() {
   }
 
   async function handleApplyRules() {
+    const version = ++listVersion.current
     setApplied(null)
+    setUpdatedIds([])
     setApplyError(null)
+    let changedIds: number[]
     try {
       const response = await fetch('/api/transactions/apply-rules', { method: 'POST' })
       const result = await response.json()
+      if (version !== listVersion.current) return
       if (!response.ok || !Number.isInteger(result?.changed)) throw new Error('The rules were not applied')
       setApplied(result.changed)
+      changedIds = Array.isArray(result.changedIds) ? result.changedIds : []
       setAccuracy(toAccuracy(result.accuracy))
     } catch {
-      setApplyError('ApplyRulesFailed')
+      if (version === listVersion.current) setApplyError('ApplyRulesFailed')
       return
     }
-    await reloadTransactions()
+    await reloadTransactions(version, changedIds)
   }
 
-  async function reloadTransactions() {
+  // The rows are marked together with the list that shows their new category.
+  async function reloadTransactions(version: number, changedIds: number[]) {
     try {
       const stored = await fetchStoredTransactions()
+      if (version !== listVersion.current) return
       if (stored === null) navigate('/login', { replace: true })
-      else setTransactions(stored)
+      else {
+        setTransactions(stored)
+        setUpdatedIds(changedIds)
+      }
     } catch {
-      setApplyError('ReloadFailed')
+      if (version === listVersion.current) setApplyError('ReloadFailed')
     }
   }
 
@@ -253,7 +272,7 @@ function TransactionsPage() {
             </TableHeader>
             <TableBody>
               {transactions.map((t, index) => (
-                <TableRow key={index}>
+                <TableRow key={index} className={updatedIds.includes(t.id) ? 'bg-tint/10' : undefined}>
                   <TableCell className="tabular-nums">{formatDate(t.date)}</TableCell>
                   <TableCell className="whitespace-normal">{t.description}</TableCell>
                   <TableCell className={`text-right font-medium tabular-nums ${t.amount > 0 ? 'text-income' : ''}`}>
@@ -265,12 +284,16 @@ function TransactionsPage() {
                       onChange={(event) => handleCategoryChange(t.id, event.target.value as Category)}
                       className="h-8 w-44 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                     >
-                      {(Object.keys(categoryNames) as Category[]).map((category) => (
+                      {codesByName(categoryNames).map((category) => (
                         <option key={category} value={category}>
                           {categoryNames[category]}
                         </option>
                       ))}
                     </select>
+                    {updatedIds.includes(t.id) && (
+                      // Words besides the tint of the row: color alone does not reach everybody.
+                      <span className="ml-2 rounded-full border border-tint px-2 py-0.5 text-xs text-tint">Actualizada</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-xs whitespace-normal text-muted-foreground">
                     {t.corrected ? 'Corregida por ti' : t.rule && describeRule(t.rule)}

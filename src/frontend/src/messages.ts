@@ -21,6 +21,8 @@ export type Category =
   | 'Cash'
   | 'TransfersOut'
   | 'TransfersIn'
+  | 'BizumOut'
+  | 'BizumIn'
   | 'Uncategorized'
 
 export type RuleSign = 'Any' | 'Expense' | 'Income'
@@ -74,15 +76,38 @@ export const categoryNames: Record<Category, string> = {
   Travel: 'Viajes',
   Pets: 'Mascotas',
   Cash: 'Efectivo',
-  TransfersOut: 'Transferencias y Bizum enviados',
-  TransfersIn: 'Transferencias y Bizum recibidos',
+  TransfersOut: 'Transferencias enviadas',
+  TransfersIn: 'Transferencias recibidas',
+  BizumOut: 'Bizum enviados',
+  BizumIn: 'Bizum recibidos',
   Uncategorized: 'Sin categoría',
+}
+
+// Lists with no criterion of their own go by displayed name. "Sin categoría" goes first: it is not a category like the others.
+export function compareByName<T extends string>(names: Record<T, string>) {
+  return (a: T, b: T) =>
+    Number(b === 'Uncategorized') - Number(a === 'Uncategorized') || names[a].localeCompare(names[b], 'es')
+}
+
+export function codesByName<T extends string>(names: Record<T, string>) {
+  return (Object.keys(names) as T[]).sort(compareByName(names))
 }
 
 export const ruleSignNames: Record<RuleSign, string> = {
   Any: 'Movimiento',
   Expense: 'Gasto',
   Income: 'Ingreso',
+}
+
+export const ruleSignSymbols: Record<RuleSign, string> = {
+  Any: '±',
+  Expense: '−',
+  Income: '+',
+}
+
+// The short form of a rule, for lists: "…" marks the sides where the word may go on.
+export function abbreviatePattern(pattern: string) {
+  return pattern.replace(/^\*|\*$/g, '…')
 }
 
 // A "*" at the start or the end of a pattern relaxes that side of the whole-word match.

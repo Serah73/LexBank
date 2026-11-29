@@ -1,3 +1,5 @@
+import { codesByName } from './messages'
+
 export interface FilterGroup {
   names: Record<string, string>
   chosen: string[]
@@ -7,7 +9,7 @@ export interface FilterGroup {
 
 function summarize({ names, chosen, plural, none }: FilterGroup) {
   if (chosen.length === 0) return [none]
-  const codes = Object.keys(names)
+  const codes = codesByName(names)
   if (chosen.length > 3) return [`${chosen.length} de ${codes.length} ${plural}`]
   // In the order of the checkboxes, not in the order they were checked.
   return codes.filter((code) => chosen.includes(code)).map((code) => names[code])

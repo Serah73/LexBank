@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button'
+import { codesByName } from './messages'
 
 interface Props<T extends string> {
   title: string
@@ -12,7 +13,7 @@ interface Props<T extends string> {
 
 // A group of checkboxes with every option of a list of codes.
 function HistoryFilter<T extends string>({ title, names, chosen, onChange, className, allLabel, noneLabel }: Props<T>) {
-  const codes = Object.keys(names) as T[]
+  const codes = codesByName(names)
   const toggle = (code: T) =>
     onChange(chosen.includes(code) ? chosen.filter((other) => other !== code) : [...chosen, code])
 

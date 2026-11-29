@@ -806,7 +806,7 @@ it('clears the skipped message when a later upload fails', async () => {
   expect(screen.queryByText(/Movimientos omitidos/)).toBeNull()
 })
 
-it('shows every category, "Sin categoría" included, in the selector of each transaction', async () => {
+it('lists every category in the selector of each transaction, "Sin categoría" first and the rest alphabetically', async () => {
   stubStored([
     { id: 1, date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Groceries', rule: null, corrected: false },
   ])
@@ -816,25 +816,27 @@ it('shows every category, "Sin categoría" included, in the selector of each tra
   const selector = await screen.findByRole('combobox', { name: 'Categoría de COMPRA' })
   expect((selector as HTMLSelectElement).value).toBe('Groceries')
   expect(within(selector).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Intereses',
-    'Nómina',
+    'Sin categoría',
     'Ahorro',
-    'Salida del ahorro',
+    'Bizum enviados',
+    'Bizum recibidos',
+    'Calzado',
+    'Efectivo',
+    'Hogar',
+    'Intereses',
+    'Joyería',
+    'Mascotas',
     'Movimientos internos',
-    'Supermercado',
+    'Nómina',
     'Restaurantes',
     'Ropa',
-    'Calzado',
-    'Joyería',
-    'Hogar',
+    'Salida del ahorro',
     'Salud',
+    'Supermercado',
+    'Transferencias enviadas',
+    'Transferencias recibidas',
     'Transporte y vehículo',
     'Viajes',
-    'Mascotas',
-    'Efectivo',
-    'Transferencias y Bizum enviados',
-    'Transferencias y Bizum recibidos',
-    'Sin categoría',
   ])
 })
 
@@ -1218,6 +1220,168 @@ it('applies the rules, shows how many transactions changed and reloads the list'
   await waitFor(() => expect(cellTexts()).toContain('Salud'))
 })
 
+// The descriptions of the transactions marked as updated.
+const updatedRows = () =>
+  screen
+    .getAllByRole('row')
+    .filter((row) => within(row).queryByText('Actualizada') !== null)
+    .map((row) => within(row).getAllByRole('cell')[1].textContent)
+
+// Two transactions; applying the rules changes the first one, and nothing the next time.
+async function applyRulesChangingTheFirstRow() {
+  const stored = [storedTransaction({ id: 7, description: 'FINCA' }), storedTransaction({ id: 8, description: 'COMPRA' })]
+  const answers = [{ changed: 1, changedIds: [7] }, { changed: 0, changedIds: [] }]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/transactions/apply-rules') return Promise.resolve(Response.json(answers.shift()))
+      if (init?.method === 'PUT') {
+        return Promise.resolve(
+          Response.json({ transaction: storedTransaction({ id: 7, description: 'FINCA', category: 'Health', corrected: true }) }),
+        )
+      }
+      if (init?.method === 'POST') return Promise.resolve(Response.json({ transactions: stored, failedRows: [] }))
+      return Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 0 } : stored))
+    }),
+  )
+  const view = render(<App />)
+  await screen.findByRole('table')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+
+  await screen.findByText('Actualizada')
+  return view
+}
+
+it('marks the rows whose category changed when applying the rules', async () => {
+  await applyRulesChangingTheFirstRow()
+
+  expect(updatedRows()).toEqual(['FINCA'])
+})
+
+it('removes only the mark of a row when its category is corrected', async () => {
+  const stored = [storedTransaction({ id: 7, description: 'FINCA' }), storedTransaction({ id: 8, description: 'COMPRA' })]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/transactions/apply-rules') return Promise.resolve(Response.json({ changed: 2, changedIds: [7, 8] }))
+      if (init?.method === 'PUT') {
+        return Promise.resolve(
+          Response.json({ transaction: storedTransaction({ id: 7, description: 'FINCA', category: 'Health', corrected: true }) }),
+        )
+      }
+      return Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 0 } : stored))
+    }),
+  )
+  render(<App />)
+  await screen.findByRole('table')
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+  await waitFor(() => expect(updatedRows()).toEqual(['FINCA', 'COMPRA']))
+
+  fireEvent.change(screen.getByRole('combobox', { name: 'Categoría de FINCA' }), { target: { value: 'Health' } })
+
+  await screen.findByText('Corregida por ti')
+  expect(updatedRows()).toEqual(['COMPRA'])
+})
+
+it('removes the marks when a file is imported', async () => {
+  const { container } = await applyRulesChangingTheFirstRow()
+
+  uploadFile(container)
+
+  await waitFor(() => expect(updatedRows()).toEqual([]))
+})
+
+it('removes the marks when the rules are applied again', async () => {
+  await applyRulesChangingTheFirstRow()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+
+  await screen.findByText(/0 movimientos/)
+  await waitFor(() => expect(updatedRows()).toEqual([]))
+})
+
+it('removes the marks when the rules are applied again, also if it fails', async () => {
+  await applyRulesChangingTheFirstRow()
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 500 }))))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+
+  await screen.findByRole('alert')
+  expect(updatedRows()).toEqual([])
+})
+
+// A page with the transaction "ANTERIOR". The answer chosen to be late arrives only when the test releases it.
+function renderWithALateAnswer(lateAnswer: 'the rules are applied' | 'the list is reloaded', body: unknown) {
+  const late = trackedResponse(body)
+  let release!: () => void
+  const pending = new Promise<Response>((resolve) => (release = () => resolve(late.response)))
+  const old = [storedTransaction({ id: 7, description: 'ANTERIOR' })]
+  let applications = 0
+  let lists = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/transactions/apply-rules') {
+        applications++
+        if (lateAnswer === 'the rules are applied' && applications === 1) return pending
+        return Promise.resolve(Response.json({ changed: 0, changedIds: [] }))
+      }
+      if (init?.method === 'POST') {
+        return Promise.resolve(
+          Response.json({ transactions: [storedTransaction({ id: 9, description: 'IMPORTADO' })], failedRows: [] }),
+        )
+      }
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      lists++
+      // The first list is the one of the page load.
+      if (lateAnswer === 'the list is reloaded' && lists === 2) return pending
+      return Promise.resolve(Response.json(old))
+    }),
+  )
+  const view = render(<App />)
+  const arrive = async () => {
+    release()
+    await late.processed()
+  }
+  return { ...view, arrive, lists: () => lists }
+}
+
+it.each(['the rules are applied', 'the list is reloaded'] as const)(
+  'keeps the imported file when the answer of "%s" arrives after the import',
+  async (lateAnswer) => {
+    const body = lateAnswer === 'the rules are applied'
+      ? { changed: 1, changedIds: [7] }
+      : [storedTransaction({ id: 7, description: 'ANTERIOR' })]
+    const { container, arrive, lists } = renderWithALateAnswer(lateAnswer, body)
+    await screen.findByText('ANTERIOR')
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+    if (lateAnswer === 'the list is reloaded') await waitFor(() => expect(lists()).toBe(2))
+    uploadFile(container)
+    await screen.findByText('IMPORTADO')
+
+    await arrive()
+
+    expect(screen.getByText('IMPORTADO')).toBeTruthy()
+    expect(screen.queryByText('ANTERIOR')).toBeNull()
+    expect(screen.queryByText('Actualizada')).toBeNull()
+  },
+)
+
+it('keeps the result of the last application when an older reload arrives after it', async () => {
+  const { arrive, lists } = renderWithALateAnswer('the list is reloaded', [storedTransaction({ id: 7, description: 'ATRASADO' })])
+  await screen.findByText('ANTERIOR')
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+  await waitFor(() => expect(lists()).toBe(2))
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+  await waitFor(() => expect(lists()).toBe(3))
+
+  await arrive()
+
+  expect(screen.queryByText('ATRASADO')).toBeNull()
+  expect(screen.getByText('ANTERIOR')).toBeTruthy()
+})
+
 it.each([
   ['the server answers an error', () => Promise.resolve(new Response(null, { status: 500 }))],
   ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
@@ -1445,7 +1609,7 @@ function tableRows(name: string) {
     .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))
 }
 
-it('shows the accuracy by bank with whole percentages', async () => {
+it('shows the accuracy by bank with whole percentages, the banks in alphabetical order', async () => {
   const accuracy = {
     hits: 3,
     total: 5,
@@ -1459,7 +1623,7 @@ it('shows the accuracy by bank with whole percentages', async () => {
 
   await screen.findByRole('table', { name: 'Por banco' })
 
-  expect(tableRows('Por banco')).toEqual([['Ruralvía', '50 % (1 de 2)'], ['Revolut', '67 % (2 de 3)']])
+  expect(tableRows('Por banco')).toEqual([['Revolut', '67 % (2 de 3)'], ['Ruralvía', '50 % (1 de 2)']])
 })
 
 it('updates the breakdown from the correction response', async () => {

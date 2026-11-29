@@ -742,6 +742,23 @@ public class StatementsEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ApplyRules_AfterReplacingAPredefinedRule_UsesTheOwnRule()
+    {
+        using var client = await ClientReadingWithAsync(ReaderWithOneTransaction("tj-mercadona finca espana"));
+        await client.PostAsync("/api/statements", AnyFileUpload());
+        var id = await MercadonaRuleIdAsync(client);
+        await client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        await client.PostAsync("/api/transactions/apply-rules", null);
+
+        using var stored = JsonDocument.Parse(await client.GetStringAsync("/api/transactions"));
+        var rule = stored.RootElement[0].GetProperty("rule");
+        Assert.Equal("Health", stored.RootElement[0].GetProperty("category").GetString());
+        Assert.NotEqual(id, rule.GetProperty("id").GetInt32());
+        Assert.Equal(1999, rule.GetProperty("priority").GetInt32());
+    }
+
+    [Fact]
     public async Task ApplyRules_RuleCreatedAfterImport_RecategorizesTheTransactionAndReturnsTheCount()
     {
         using var client = await ClientReadingWithAsync(ReaderWithOneTransaction("zzz finca qqq"));
@@ -758,6 +775,29 @@ public class StatementsEndpointTests : IAsyncLifetime
         Assert.Equal("Restaurants", transaction.GetProperty("category").GetString());
         Assert.Equal("finca", transaction.GetProperty("rule").GetProperty("pattern").GetString());
         Assert.False(transaction.GetProperty("corrected").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ApplyRules_ReturnsTheIdsOfTheTransactionsWhoseCategoryChanged()
+    {
+        var reader = new StubStatementReader
+        {
+            Transactions =
+            [
+                new Transaction(new DateOnly(2025, 1, 10), "zzz finca qqq", -23.40m, 100m, Bank.Ruralvia),
+                new Transaction(new DateOnly(2025, 1, 9), "zzz sin regla qqq", -5m, 123.40m, Bank.Ruralvia),
+                new Transaction(new DateOnly(2025, 1, 8), "tj-mercadona finca-no", -7m, 128.40m, Bank.Ruralvia),
+            ],
+        };
+        using var client = await ClientReadingWithAsync(reader);
+        using var uploaded = JsonDocument.Parse(await (await client.PostAsync("/api/statements", AnyFileUpload())).Content.ReadAsStringAsync());
+        var expected = uploaded.RootElement.GetProperty("transactions")[0].GetProperty("id").GetInt32();
+        await client.PostAsJsonAsync("/api/rules", new { pattern = "zzz finca", category = "Restaurants", sign = "Expense" });
+
+        var response = await client.PostAsync("/api/transactions/apply-rules", null);
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal([expected], body.RootElement.GetProperty("changedIds").EnumerateArray().Select(id => id.GetInt32()));
     }
 
     [Fact]
@@ -991,17 +1031,20 @@ public class StatementsEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Upload_RuleCreatedByAnotherUser_AppliesToMyImports()
+    public async Task RuleOfAnotherUser_IsUsedNeitherOnImportNorWhenApplyingRules()
     {
         using var other = _factory.CreateClient();
         await other.LogInAsync("luis@example.com");
         await other.PostAsJsonAsync("/api/rules", new { pattern = "finca", category = "Restaurants", sign = "Expense" });
-        using var client = await ClientReadingWithAsync(ReaderWithOneTransaction("tj-mercadona finca espana"));
+        using var client = await ClientReadingWithAsync(ReaderWithOneTransaction("zzz finca qqq"));
 
-        var response = await client.PostAsync("/api/statements", AnyFileUpload());
+        var upload = await client.PostAsync("/api/statements", AnyFileUpload());
+        var applied = await client.PostAsync("/api/transactions/apply-rules", null);
 
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("Restaurants", body.RootElement.GetProperty("transactions")[0].GetProperty("category").GetString());
+        using var uploadBody = JsonDocument.Parse(await upload.Content.ReadAsStringAsync());
+        Assert.Equal("Uncategorized", uploadBody.RootElement.GetProperty("transactions")[0].GetProperty("category").GetString());
+        using var appliedBody = JsonDocument.Parse(await applied.Content.ReadAsStringAsync());
+        Assert.Equal(0, appliedBody.RootElement.GetProperty("changed").GetInt32());
     }
 
     [Fact]

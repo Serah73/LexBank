@@ -10,16 +10,17 @@ public class InitialRulesTests
         Assert.Equal(ids.Count, ids.Distinct().Count());
     }
 
-    [Theory]
-    [InlineData("interés", 101)]
-    [InlineData("*mercadona*", 615)]
-    [InlineData("bocata", 709)]
-    [InlineData("devolución", 1804)]
-    public void All_ARule_HasItsPriorityTimesOneHundredPlusItsPositionAsId(string pattern, int expectedId)
+    [Fact]
+    public void All_ARule_HasItsPriorityTimesOneHundredPlusItsPositionAsId()
     {
-        var id = InitialRules.All.Single(r => r.Rule.Pattern == pattern).Id;
+        Assert.All(InitialRules.All.GroupBy(r => r.Rule.Priority), group =>
+        {
+            var priorityInsideType = group.Key - 2000;
 
-        Assert.Equal(expectedId, id);
+            Assert.Equal(
+                Enumerable.Range(1, group.Count()).Select(position => priorityInsideType * 100 + position),
+                group.Select(r => r.Id));
+        });
     }
 
     [Fact]

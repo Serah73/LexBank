@@ -48,7 +48,12 @@ namespace LexBank.Infrastructure.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Rule");
 
@@ -736,57 +741,57 @@ namespace LexBank.Infrastructure.Migrations
                         new
                         {
                             Id = 1701,
-                            Category = "TransfersOut",
+                            Category = "BizumOut",
                             Pattern = "bizum",
-                            Priority = 2017,
-                            Sign = "Expense"
-                        },
-                        new
-                        {
-                            Id = 1702,
-                            Category = "TransfersOut",
-                            Pattern = "trf",
-                            Priority = 2017,
-                            Sign = "Expense"
-                        },
-                        new
-                        {
-                            Id = 1703,
-                            Category = "TransfersOut",
-                            Pattern = "transferencia",
                             Priority = 2017,
                             Sign = "Expense"
                         },
                         new
                         {
                             Id = 1801,
-                            Category = "TransfersIn",
+                            Category = "BizumIn",
                             Pattern = "bizum",
                             Priority = 2018,
                             Sign = "Income"
                         },
                         new
                         {
-                            Id = 1802,
+                            Id = 1901,
+                            Category = "TransfersOut",
+                            Pattern = "trf",
+                            Priority = 2019,
+                            Sign = "Expense"
+                        },
+                        new
+                        {
+                            Id = 1902,
+                            Category = "TransfersOut",
+                            Pattern = "transferencia",
+                            Priority = 2019,
+                            Sign = "Expense"
+                        },
+                        new
+                        {
+                            Id = 2001,
                             Category = "TransfersIn",
                             Pattern = "trf",
-                            Priority = 2018,
+                            Priority = 2020,
                             Sign = "Income"
                         },
                         new
                         {
-                            Id = 1803,
+                            Id = 2002,
                             Category = "TransfersIn",
                             Pattern = "transferencia",
-                            Priority = 2018,
+                            Priority = 2020,
                             Sign = "Income"
                         },
                         new
                         {
-                            Id = 1804,
+                            Id = 2003,
                             Category = "TransfersIn",
                             Pattern = "devolución",
-                            Priority = 2018,
+                            Priority = 2020,
                             Sign = "Income"
                         });
                 });
@@ -867,6 +872,34 @@ namespace LexBank.Infrastructure.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("LexBank.Infrastructure.DisabledRule", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RuleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReplacementId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "RuleId");
+
+                    b.HasIndex("ReplacementId");
+
+                    b.HasIndex("RuleId");
+
+                    b.ToTable("DisabledRule");
+                });
+
+            modelBuilder.Entity("LexBank.Domain.Rule", b =>
+                {
+                    b.HasOne("LexBank.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("LexBank.Domain.Transaction", b =>
                 {
                     b.HasOne("LexBank.Domain.Rule", "Rule")
@@ -880,6 +913,29 @@ namespace LexBank.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Rule");
+                });
+
+            modelBuilder.Entity("LexBank.Infrastructure.DisabledRule", b =>
+                {
+                    b.HasOne("LexBank.Domain.Rule", "Replacement")
+                        .WithMany()
+                        .HasForeignKey("ReplacementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LexBank.Domain.Rule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LexBank.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Replacement");
                 });
 #pragma warning restore 612, 618
         }
