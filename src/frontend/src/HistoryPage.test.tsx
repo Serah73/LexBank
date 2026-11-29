@@ -202,6 +202,20 @@ it('names the amounts as spending and gain', async () => {
   }
 })
 
+it('lists the filters alphabetically, with "Sin categoría" first', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  await openFilters()
+  // A few names out of each list, so that the test does not depend on the size of the catalogs.
+  const listed = (title: string, names: string[]) =>
+    checkboxes(title)
+      .map((checkbox) => checkbox.closest('label')!.textContent!)
+      .filter((name) => names.includes(name))
+
+  expect(checkboxes('Categorías')[0].closest('label')!.textContent).toBe('Sin categoría')
+  expect(listed('Categorías', ['Viajes', 'Ahorro', 'Supermercado', 'Hogar'])).toEqual(['Ahorro', 'Hogar', 'Supermercado', 'Viajes'])
+  expect(listed('Bancos', ['Ruralvía', 'Revolut'])).toEqual(['Revolut', 'Ruralvía'])
+})
+
 it('chooses every category or none at once', async () => {
   renderHistory(
     { month: '2026-01-01', category: 'Internal', bank: 'Ruralvia', outgoing: 40, outgoingCount: 1 },
@@ -300,13 +314,13 @@ it('shows a tag for each choice when there are three or fewer', async () => {
 
   fireEvent.click(filtersToggle())
 
-  expect(activeFilters()).toEqual(['Supermercado', 'Hogar', 'Viajes', 'Ruralvía', 'Revolut'])
+  expect(activeFilters()).toEqual(['Hogar', 'Supermercado', 'Viajes', 'Revolut', 'Ruralvía'])
 
   fireEvent.click(filtersToggle())
   check('Mascotas')
   fireEvent.click(filtersToggle())
 
-  expect(activeFilters()).toEqual([`4 de ${categoryTotal} categorías`, 'Ruralvía', 'Revolut'])
+  expect(activeFilters()).toEqual([`4 de ${categoryTotal} categorías`, 'Revolut', 'Ruralvía'])
 })
 
 it('says when nothing is chosen', async () => {

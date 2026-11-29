@@ -83,6 +83,16 @@ export const categoryNames: Record<Category, string> = {
   Uncategorized: 'Sin categoría',
 }
 
+// Lists with no criterion of their own go by displayed name. "Sin categoría" goes first: it is not a category like the others.
+export function compareByName<T extends string>(names: Record<T, string>) {
+  return (a: T, b: T) =>
+    Number(b === 'Uncategorized') - Number(a === 'Uncategorized') || names[a].localeCompare(names[b], 'es')
+}
+
+export function codesByName<T extends string>(names: Record<T, string>) {
+  return (Object.keys(names) as T[]).sort(compareByName(names))
+}
+
 export const ruleSignNames: Record<RuleSign, string> = {
   Any: 'Movimiento',
   Expense: 'Gasto',

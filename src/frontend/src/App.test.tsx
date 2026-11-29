@@ -806,7 +806,7 @@ it('clears the skipped message when a later upload fails', async () => {
   expect(screen.queryByText(/Movimientos omitidos/)).toBeNull()
 })
 
-it('shows every category, "Sin categoría" included, in the selector of each transaction', async () => {
+it('lists every category in the selector of each transaction, "Sin categoría" first and the rest alphabetically', async () => {
   stubStored([
     { id: 1, date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Groceries', rule: null, corrected: false },
   ])
@@ -816,27 +816,27 @@ it('shows every category, "Sin categoría" included, in the selector of each tra
   const selector = await screen.findByRole('combobox', { name: 'Categoría de COMPRA' })
   expect((selector as HTMLSelectElement).value).toBe('Groceries')
   expect(within(selector).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Intereses',
-    'Nómina',
+    'Sin categoría',
     'Ahorro',
-    'Salida del ahorro',
-    'Movimientos internos',
-    'Supermercado',
-    'Restaurantes',
-    'Ropa',
-    'Calzado',
-    'Joyería',
-    'Hogar',
-    'Salud',
-    'Transporte y vehículo',
-    'Viajes',
-    'Mascotas',
-    'Efectivo',
-    'Transferencias enviadas',
-    'Transferencias recibidas',
     'Bizum enviados',
     'Bizum recibidos',
-    'Sin categoría',
+    'Calzado',
+    'Efectivo',
+    'Hogar',
+    'Intereses',
+    'Joyería',
+    'Mascotas',
+    'Movimientos internos',
+    'Nómina',
+    'Restaurantes',
+    'Ropa',
+    'Salida del ahorro',
+    'Salud',
+    'Supermercado',
+    'Transferencias enviadas',
+    'Transferencias recibidas',
+    'Transporte y vehículo',
+    'Viajes',
   ])
 })
 
@@ -1447,7 +1447,7 @@ function tableRows(name: string) {
     .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))
 }
 
-it('shows the accuracy by bank with whole percentages', async () => {
+it('shows the accuracy by bank with whole percentages, the banks in alphabetical order', async () => {
   const accuracy = {
     hits: 3,
     total: 5,
@@ -1461,7 +1461,7 @@ it('shows the accuracy by bank with whole percentages', async () => {
 
   await screen.findByRole('table', { name: 'Por banco' })
 
-  expect(tableRows('Por banco')).toEqual([['Ruralvía', '50 % (1 de 2)'], ['Revolut', '67 % (2 de 3)']])
+  expect(tableRows('Por banco')).toEqual([['Revolut', '67 % (2 de 3)'], ['Ruralvía', '50 % (1 de 2)']])
 })
 
 it('updates the breakdown from the correction response', async () => {

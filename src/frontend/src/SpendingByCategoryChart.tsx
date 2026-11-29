@@ -2,7 +2,7 @@ import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Toolt
 import ChartCard from './ChartCard'
 import { axisTick, barCursor, gridStroke, tooltipStyles, zeroLine } from './chartStyles'
 import { formatAmount } from './format'
-import { categoryNames } from './messages'
+import { categoryNames, compareByName } from './messages'
 import type { Category } from './messages'
 
 interface Props {
@@ -11,11 +11,14 @@ interface Props {
 
 // Spending rises above the zero line; a category refunded beyond its spending falls below it.
 function SpendingByCategoryChart({ spending }: Props) {
-  const data = spending.map(({ category, amount }) => ({
-    name: categoryNames[category],
-    amount,
-    fill: amount < 0 ? 'var(--income)' : 'var(--expense)',
-  }))
+  const order = compareByName(categoryNames)
+  const data = [...spending]
+    .sort((a, b) => order(a.category, b.category))
+    .map(({ category, amount }) => ({
+      name: categoryNames[category],
+      amount,
+      fill: amount < 0 ? 'var(--income)' : 'var(--expense)',
+    }))
 
   return (
     <ChartCard id="spending-by-category" title="Gasto por categoría">

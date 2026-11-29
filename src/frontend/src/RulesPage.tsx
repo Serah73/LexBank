@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { ErrorMessage } from './Message'
-import { categoryNames, describeRule, rulesLoadErrorMessages } from './messages'
+import { categoryNames, compareByName, describeRule, rulesLoadErrorMessages } from './messages'
 import type { Rule, RulesLoadError } from './messages'
 
 type ListedRule = Pick<Rule, 'pattern' | 'sign' | 'category'>
@@ -28,9 +28,7 @@ function RulesPage() {
       .catch(() => setError('RulesLoadFailed'))
   }, [navigate])
 
-  const categories = [...new Set(rules.map((rule) => rule.category))].sort((a, b) =>
-    categoryNames[a].localeCompare(categoryNames[b], 'es'),
-  )
+  const categories = [...new Set(rules.map((rule) => rule.category))].sort(compareByName(categoryNames))
 
   return (
     <main className="flex flex-col gap-4">

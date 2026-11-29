@@ -325,6 +325,21 @@ it('shows the count chart with each category and its outgoing and incoming serie
   for (const series of ['Sale de la cuenta', 'Entra en la cuenta']) expect(chart.getByText(series)).toBeDefined()
 })
 
+it.each([
+  ['Gasto por categoría', 'spendingByCategory'],
+  ['Movimientos por categoría', 'countByCategory'],
+])('lists the categories of the chart "%s" alphabetically, with "Sin categoría" first', async (title, list) => {
+  const categories = ['Travel', 'Restaurants', 'Uncategorized', 'Home']
+  await renderSummary({
+    [list]: categories.map((category) => ({ category, amount: 10, outgoing: 1, incoming: 0, ownAccounts: false })),
+  })
+
+  const chart = await findChart(title)
+
+  const ticks = await chart.findAllByText(/^(Viajes|Restaurantes|Sin categoría|Hogar)$/)
+  expect(ticks.map((tick) => tick.textContent)).toEqual(['Sin categoría', 'Hogar', 'Restaurantes', 'Viajes'])
+})
+
 it('shows the own account series in the count chart', async () => {
   await renderSummary({
     spendingByCategory: [],

@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMovement } from './format'
-import { applyRulesErrorMessages, bankNames, categoryNames, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule,failedRowMessages, statementErrorMessages } from './messages'
+import { applyRulesErrorMessages, bankNames, categoryNames, codesByName, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule,failedRowMessages, statementErrorMessages } from './messages'
 import type { ApplyRulesError, Bank, Category, CorrectionError, FailedRowReason, Rule, StatementError } from './messages'
 import { ErrorMessage, SuccessMessage } from './Message'
 import RuleOfferForm from './RuleOfferForm'
@@ -68,12 +68,14 @@ function BankAccuracyTable({ banks }: { banks: NonNullable<Accuracy['byBank']> }
         </TableRow>
       </TableHeader>
       <TableBody>
-        {banks.map((group) => (
-          <TableRow key={group.bank}>
-            <TableCell>{bankNames[group.bank]}</TableCell>
-            <TableCell className="text-right tabular-nums">{describeHits(group.hits, group.total)}</TableCell>
-          </TableRow>
-        ))}
+        {[...banks]
+          .sort((a, b) => compareByName(bankNames)(a.bank, b.bank))
+          .map((group) => (
+            <TableRow key={group.bank}>
+              <TableCell>{bankNames[group.bank]}</TableCell>
+              <TableCell className="text-right tabular-nums">{describeHits(group.hits, group.total)}</TableCell>
+            </TableRow>
+          ))}
       </TableBody>
     </Table>
   )
@@ -265,7 +267,7 @@ function TransactionsPage() {
                       onChange={(event) => handleCategoryChange(t.id, event.target.value as Category)}
                       className="h-8 w-44 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                     >
-                      {(Object.keys(categoryNames) as Category[]).map((category) => (
+                      {codesByName(categoryNames).map((category) => (
                         <option key={category} value={category}>
                           {categoryNames[category]}
                         </option>
