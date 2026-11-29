@@ -12,7 +12,7 @@ public class UploadStatement(
         var reader = readers.FirstOrDefault(r => r.CanRead(fileName))
             ?? throw new UnsupportedStatementException("The file format is not supported");
         var result = reader.Read(stream);
-        var categorizer = new Categorizer(await ruleRepository.ListAsync());
+        var categorizer = new Categorizer(await ruleRepository.ListAsync(email));
         var transactions = result.Transactions
             .Select(t =>
             {

@@ -124,16 +124,20 @@ app.MapPut("/api/transactions/{id:int}/category", async (int id, CorrectCategory
     }
 }).RequireAuthorization();
 
-app.MapGet("/api/rules", async (IRuleRepository repository) =>
-    Results.Ok((await repository.ListAsync()).Select(r => new RuleResponse(r.Pattern, r.Sign, r.Category)))).RequireAuthorization();
+app.MapGet("/api/rules", async (ClaimsPrincipal user, IRuleRepository repository) =>
+    Results.Ok((await repository.ListAsync(user.FindFirstValue(ClaimTypes.Email)!)).Select(r => new RuleResponse(r.Pattern, r.Sign, r.Category)))).RequireAuthorization();
 
-app.MapPost("/api/rules", async (CreateRuleRequest request, CreateRule createRule) =>
+app.MapPost("/api/rules", async (CreateRuleRequest request, ClaimsPrincipal user, CreateRule createRule) =>
 {
-    if (request.Category is null or Category.Uncategorized || !Enum.IsDefined(request.Category.Value)
+    if (request.Category is null || !Enum.IsDefined(request.Category.Value)
         || request.Sign is null || !Enum.IsDefined(request.Sign.Value)) return Results.BadRequest();
     try
     {
-        return Results.Created((string?)null, await createRule.ExecuteAsync(request.Pattern ?? string.Empty, request.Category.Value, request.Sign.Value));
+        return Results.Created((string?)null, await createRule.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!, request.Pattern ?? string.Empty, request.Category.Value, request.Sign.Value));
+    }
+    catch (InvalidRuleCategoryException)
+    {
+        return Results.BadRequest();
     }
     catch (InvalidRulePatternException)
     {
@@ -145,12 +149,16 @@ app.MapPost("/api/rules", async (CreateRuleRequest request, CreateRule createRul
     }
 }).RequireAuthorization();
 
-app.MapPut("/api/rules/{id:int}/category", async (int id, ChangeRuleCategoryRequest request, ChangeRuleCategory changeRuleCategory) =>
+app.MapPut("/api/rules/{id:int}/category", async (int id, ChangeRuleCategoryRequest request, ClaimsPrincipal user, ChangeRuleCategory changeRuleCategory) =>
 {
-    if (request.Category is null or Category.Uncategorized || !Enum.IsDefined(request.Category.Value)) return Results.BadRequest();
+    if (request.Category is null || !Enum.IsDefined(request.Category.Value)) return Results.BadRequest();
     try
     {
-        return Results.Ok(await changeRuleCategory.ExecuteAsync(id, request.Category.Value));
+        return Results.Ok(await changeRuleCategory.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!, id, request.Category.Value));
+    }
+    catch (InvalidRuleCategoryException)
+    {
+        return Results.BadRequest();
     }
     catch (RuleNotFoundException)
     {

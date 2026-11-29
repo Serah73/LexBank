@@ -23,6 +23,76 @@ public class RulesEndpointTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
+    private async Task<HttpClient> AnotherUserAsync()
+    {
+        var client = _factory.CreateClient();
+        await client.LogInAsync("luis@example.com");
+        return client;
+    }
+
+    private static async Task<List<(string Pattern, string Category)>> ListedRulesAsync(HttpClient client)
+    {
+        using var body = JsonDocument.Parse(await client.GetStringAsync("/api/rules"));
+        return body.RootElement.EnumerateArray()
+            .Select(r => (r.GetProperty("pattern").GetString()!, r.GetProperty("category").GetString()!))
+            .ToList();
+    }
+
+    private static async Task<int> CreateRuleIdAsync(HttpClient client, string pattern, string category = "Restaurants")
+    {
+        var created = await client.PostAsJsonAsync("/api/rules", new { pattern, category, sign = "Expense" });
+        using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        return body.RootElement.GetProperty("id").GetInt32();
+    }
+
+    [Fact]
+    public async Task ListRules_RuleCreatedByAnotherUser_IsNotListed()
+    {
+        using var other = await AnotherUserAsync();
+        await CreateRuleIdAsync(other, "finca");
+
+        var mine = await ListedRulesAsync(_client);
+
+        Assert.DoesNotContain(mine, r => r.Pattern == "finca");
+        Assert.Contains(await ListedRulesAsync(other), r => r.Pattern == "finca");
+    }
+
+    [Fact]
+    public async Task CreateRule_SamePatternAsAnotherUsersRule_ReturnsCreated()
+    {
+        using var other = await AnotherUserAsync();
+        await CreateRuleIdAsync(other, "finca");
+
+        var response = await _client.PostAsJsonAsync("/api/rules", new { pattern = "finca", category = "Health", sign = "Expense" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangeRuleCategory_AnotherUsersRule_ReturnsNotFound()
+    {
+        using var other = await AnotherUserAsync();
+        var id = await CreateRuleIdAsync(other, "finca");
+
+        var response = await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Contains(("finca", "Restaurants"), await ListedRulesAsync(other));
+    }
+
+    // Not in the approved list: changing an own rule must not turn it into a predefined one, shared by everybody.
+    [Fact]
+    public async Task ChangeRuleCategory_OwnRule_StaysOnlyMine()
+    {
+        using var other = await AnotherUserAsync();
+        var id = await CreateRuleIdAsync(_client, "finca");
+
+        await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        Assert.Contains(("finca", "Health"), await ListedRulesAsync(_client));
+        Assert.DoesNotContain(await ListedRulesAsync(other), r => r.Pattern == "finca");
+    }
+
     [Fact]
     public async Task CreateRule_ValidRule_ReturnsCreatedWithTheRuleAndTheNewestPriority()
     {
@@ -135,21 +205,68 @@ public class RulesEndpointTests : IAsyncLifetime
         Assert.Equal(1999, body.RootElement.GetProperty("priority").GetInt32());
     }
 
-    [Fact]
-    public async Task ChangeRuleCategory_SeededRule_ReturnsOkWithTheNewCategory()
+    // The id of the predefined rule "*mercadona*" for expenses, found through the conflict of creating it again.
+    private static async Task<int> PredefinedRuleIdAsync(HttpClient client)
     {
-        var conflict = await _client.PostAsJsonAsync("/api/rules", new { pattern = "*mercadona*", category = "Health", sign = "Expense" });
-        using var conflictBody = JsonDocument.Parse(await conflict.Content.ReadAsStringAsync());
-        var seeded = conflictBody.RootElement.GetProperty("rule");
-        var id = seeded.GetProperty("id").GetInt32();
+        var conflict = await client.PostAsJsonAsync("/api/rules", new { pattern = "*mercadona*", category = "Health", sign = "Expense" });
+        using var body = JsonDocument.Parse(await conflict.Content.ReadAsStringAsync());
+        return body.RootElement.GetProperty("rule").GetProperty("id").GetInt32();
+    }
+
+    private static async Task<List<string>> MercadonaCategoriesAsync(HttpClient client) =>
+        (await ListedRulesAsync(client)).Where(r => r.Pattern == "*mercadona*").Select(r => r.Category).ToList();
+
+    [Fact]
+    public async Task ChangeRuleCategory_PredefinedRule_DisablesItForMeAndCreatesAnOwnCopy()
+    {
+        var id = await PredefinedRuleIdAsync(_client);
 
         var response = await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.NotEqual(id, body.RootElement.GetProperty("id").GetInt32());
         Assert.Equal("*mercadona*", body.RootElement.GetProperty("pattern").GetString());
         Assert.Equal("Health", body.RootElement.GetProperty("category").GetString());
-        Assert.Equal(seeded.GetProperty("priority").GetInt32(), body.RootElement.GetProperty("priority").GetInt32());
+        Assert.Equal("Expense", body.RootElement.GetProperty("sign").GetString());
+        Assert.Equal(["Health"], await MercadonaCategoriesAsync(_client));
+    }
+
+    [Fact]
+    public async Task ChangeRuleCategory_PredefinedRule_OtherUsersKeepTheOriginal()
+    {
+        using var other = await AnotherUserAsync();
+        var id = await PredefinedRuleIdAsync(_client);
+
+        await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        Assert.Equal(["Groceries"], await MercadonaCategoriesAsync(other));
+        Assert.Equal(id, await PredefinedRuleIdAsync(other));
+    }
+
+    [Fact]
+    public async Task ChangeRuleCategory_PredefinedRule_OwnRuleWinsAsTheNewestUserRule()
+    {
+        await CreateRuleIdAsync(_client, "finca");
+        var id = await PredefinedRuleIdAsync(_client);
+
+        var response = await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(1998, body.RootElement.GetProperty("priority").GetInt32());
+        Assert.Equal(["*mercadona*", "finca"], (await ListedRulesAsync(_client)).Take(2).Select(r => r.Pattern));
+    }
+
+    [Fact]
+    public async Task ChangeRuleCategory_DisabledPredefinedRule_ReturnsNotFound()
+    {
+        var id = await PredefinedRuleIdAsync(_client);
+        await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        var response = await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Home" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(["Health"], await MercadonaCategoriesAsync(_client));
     }
 
     [Fact]

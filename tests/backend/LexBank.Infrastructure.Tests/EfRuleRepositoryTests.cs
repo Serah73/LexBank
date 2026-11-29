@@ -5,6 +5,8 @@ namespace LexBank.Infrastructure.Tests;
 
 public class EfRuleRepositoryTests : IDisposable
 {
+    private const string Email = "ana@example.com";
+
     private readonly LexBankDbContext _context;
 
     public EfRuleRepositoryTests()
@@ -14,6 +16,8 @@ public class EfRuleRepositoryTests : IDisposable
             .Options;
         _context = new LexBankDbContext(options);
         _context.Database.EnsureCreated();
+        _context.Set<User>().Add(new User(Email, "hash"));
+        _context.SaveChanges();
     }
 
     public void Dispose()
@@ -58,7 +62,7 @@ public class EfRuleRepositoryTests : IDisposable
     {
         var repository = new EfRuleRepository(_context);
 
-        var rules = await repository.ListAsync();
+        var rules = await repository.ListAsync(Email);
         var category = new Categorizer(rules).Categorize(description, (decimal)amount).Category;
 
         Assert.Equal(expected, category);
@@ -67,7 +71,7 @@ public class EfRuleRepositoryTests : IDisposable
     [Fact]
     public async Task ListAsync_SeededRules_ReturnsThemWithTheIdsOfInitialRules()
     {
-        var rules = await new EfRuleRepository(_context).ListAsync();
+        var rules = await new EfRuleRepository(_context).ListAsync(Email);
 
         Assert.Equal(
             InitialRules.All.Select(r => (r.Id, r.Rule.Pattern)).OrderBy(r => r.Id),
@@ -78,11 +82,11 @@ public class EfRuleRepositoryTests : IDisposable
     public async Task ListAsync_RulesWithSamePriority_ReturnsThemByPriorityThenId()
     {
         var repository = new EfRuleRepository(_context);
-        await repository.AddAsync(new Rule("tie-b", Category.Health, Priority: 5));
-        await repository.AddAsync(new Rule("first", Category.Health, Priority: 1));
-        await repository.AddAsync(new Rule("tie-a", Category.Health, Priority: 5));
+        await repository.AddAsync(Email, new Rule("tie-b", Category.Health, Priority: 5));
+        await repository.AddAsync(Email, new Rule("first", Category.Health, Priority: 1));
+        await repository.AddAsync(Email, new Rule("tie-a", Category.Health, Priority: 5));
 
-        var rules = await repository.ListAsync();
+        var rules = await repository.ListAsync(Email);
 
         Assert.Equal(["first", "tie-b", "tie-a"], rules.Take(3).Select(r => r.Pattern));
     }
@@ -91,14 +95,28 @@ public class EfRuleRepositoryTests : IDisposable
     public async Task UpdateAsync_RuleWithAnotherCategory_ChangesItInPlaceWithoutCreatingARule()
     {
         var repository = new EfRuleRepository(_context);
-        var before = await repository.ListAsync();
+        var before = await repository.ListAsync(Email);
         var seeded = before.First(r => r.Pattern == "*mercadona*");
 
         await repository.UpdateAsync(seeded with { Category = Category.Health });
 
-        var after = await repository.ListAsync();
+        var after = await repository.ListAsync(Email);
         Assert.Equal(before.Count, after.Count);
         var changed = Assert.Single(after, r => r.Id == seeded.Id);
         Assert.Equal(seeded with { Category = Category.Health }, changed);
+    }
+
+    // Restoring a predefined rule will need to know which own rule took its place.
+    [Fact]
+    public async Task ReplaceAsync_PredefinedRule_KeepsTheLinkBetweenItAndTheCopy()
+    {
+        var repository = new EfRuleRepository(_context);
+        var predefined = (await repository.ListAsync(Email)).Single(r => r.Pattern == "*mercadona*");
+        var copy = new Rule("*mercadona*", Category.Health, AmountSign.Expense, 1999);
+
+        await repository.ReplaceAsync(Email, predefined.Id, copy);
+
+        var disabled = Assert.Single(await _context.Set<DisabledRule>().AsNoTracking().ToListAsync());
+        Assert.Equal((predefined.Id, copy.Id), (disabled.RuleId, disabled.ReplacementId));
     }
 }

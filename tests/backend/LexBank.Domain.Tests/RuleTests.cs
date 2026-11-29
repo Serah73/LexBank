@@ -28,4 +28,11 @@ public class RuleTests
     {
         Assert.True(Rule.IsValidPattern(pattern));
     }
+
+    [Fact]
+    public void Rule_Uncategorized_CannotBeAssigned()
+    {
+        Assert.False(Rule.CanAssign(Category.Uncategorized));
+        Assert.True(Rule.CanAssign(Category.Groceries));
+    }
 }

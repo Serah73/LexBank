@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace LexBank.Infrastructure.Migrations
 {
     [DbContext(typeof(LexBankDbContext))]
-    [Migration("20261129110310_InitialCreate")]
+    [Migration("20261129130355_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -51,7 +51,12 @@ namespace LexBank.Infrastructure.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Rule");
 
@@ -870,6 +875,34 @@ namespace LexBank.Infrastructure.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("LexBank.Infrastructure.DisabledRule", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RuleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReplacementId")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "RuleId");
+
+                    b.HasIndex("ReplacementId");
+
+                    b.HasIndex("RuleId");
+
+                    b.ToTable("DisabledRule");
+                });
+
+            modelBuilder.Entity("LexBank.Domain.Rule", b =>
+                {
+                    b.HasOne("LexBank.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("LexBank.Domain.Transaction", b =>
                 {
                     b.HasOne("LexBank.Domain.Rule", "Rule")
@@ -883,6 +916,29 @@ namespace LexBank.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Rule");
+                });
+
+            modelBuilder.Entity("LexBank.Infrastructure.DisabledRule", b =>
+                {
+                    b.HasOne("LexBank.Domain.Rule", "Replacement")
+                        .WithMany()
+                        .HasForeignKey("ReplacementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LexBank.Domain.Rule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LexBank.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Replacement");
                 });
 #pragma warning restore 612, 618
         }

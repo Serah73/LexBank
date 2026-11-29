@@ -6,7 +6,7 @@ public class ApplyRules(ITransactionRepository repository, IRuleRepository ruleR
 {
     public async Task<ApplyRulesResult> ExecuteAsync(string email)
     {
-        var categorizer = new Categorizer(await ruleRepository.ListAsync());
+        var categorizer = new Categorizer(await ruleRepository.ListAsync(email));
         var changed = 0;
         foreach (var transaction in await repository.ListAsync(email))
         {
