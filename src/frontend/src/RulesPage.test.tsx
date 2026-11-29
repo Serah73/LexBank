@@ -27,19 +27,23 @@ it('lands on the log-in page when opening the rules page without a session', asy
   expect(window.location.pathname).toBe('/login')
 })
 
+// One row for each category: its name and its rules, as they are read on screen.
 const ruleGroups = () =>
-  screen.getAllByRole('region').map((group) => [
-    within(group).getByRole('heading').textContent,
-    within(group)
-      .getAllByRole('cell')
-      .map((cell) => cell.textContent),
-  ])
+  within(screen.getByRole('table'))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => [
+      within(row).getByRole('rowheader').textContent,
+      within(row)
+        .getAllByRole('listitem')
+        .map((rule) => rule.querySelector('[aria-hidden]')!.textContent),
+    ])
 
-it('shows the rules of each category together under its name, the one that wins first at the top', async () => {
+it('shows the rules of each category together in its row, the one that wins first at the start', async () => {
   window.history.pushState({}, '', '/rules')
   stubRules([
     { pattern: 'finca', sign: 'Expense', category: 'Restaurants' },
-    { pattern: '*mercadona*', sign: 'Any', category: 'Groceries' },
+    { pattern: 'mercadona', sign: 'Expense', category: 'Groceries' },
     { pattern: 'cena', sign: 'Expense', category: 'Restaurants' },
     { pattern: 'lidl', sign: 'Expense', category: 'Groceries' },
     { pattern: 'bar', sign: 'Expense', category: 'Restaurants' },
@@ -47,10 +51,53 @@ it('shows the rules of each category together under its name, the one that wins 
 
   render(<App />)
 
-  await screen.findAllByRole('cell')
+  await screen.findByRole('table')
   expect(ruleGroups()).toEqual([
-    ['Restaurantes', ['Gasto con la palabra «finca»', 'Gasto con la palabra «cena»', 'Gasto con la palabra «bar»']],
-    ['Supermercado', ['Movimiento cuya descripción contiene «mercadona»', 'Gasto con la palabra «lidl»']],
+    ['Restaurantes', ['− finca', '− cena', '− bar']],
+    ['Supermercado', ['− mercadona', '− lidl']],
+  ])
+})
+
+it('shows each rule short, with its sign and the sides where its word may go on', async () => {
+  window.history.pushState({}, '', '/rules')
+  stubRules([
+    { pattern: 'bar', sign: 'Expense', category: 'Restaurants' },
+    { pattern: 'restaurante*', sign: 'Income', category: 'Restaurants' },
+    { pattern: '*binter', sign: 'Any', category: 'Restaurants' },
+    { pattern: '*mercadona*', sign: 'Any', category: 'Restaurants' },
+  ])
+
+  render(<App />)
+
+  await screen.findByRole('table')
+  expect(ruleGroups()).toEqual([['Restaurantes', ['− bar', '+ restaurante…', '± …binter', '± …mercadona…']]])
+})
+
+it('keeps the whole sentence of each rule on hover and for screen readers', async () => {
+  window.history.pushState({}, '', '/rules')
+  stubRules([{ pattern: '*mercadona*', sign: 'Any', category: 'Groceries' }])
+
+  render(<App />)
+
+  const sentence = 'Movimiento cuya descripción contiene «mercadona»'
+  expect((await screen.findByTitle(sentence)).textContent).toContain(sentence)
+})
+
+it('explains the signs and the dots in a legend', async () => {
+  window.history.pushState({}, '', '/rules')
+  stubRules([{ pattern: 'bar', sign: 'Expense', category: 'Restaurants' }])
+
+  render(<App />)
+
+  const legend = await screen.findByRole('list', { name: 'Leyenda' })
+  expect(within(legend).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    '− gasto',
+    '+ ingreso',
+    '± cualquier movimiento',
+    'bar palabra exacta',
+    'bar… empieza por',
+    '…bar termina en',
+    '…bar… contiene',
   ])
 })
 
@@ -65,7 +112,7 @@ it('shows the categories in alphabetical order of their names', async () => {
 
   render(<App />)
 
-  await screen.findAllByRole('cell')
+  await screen.findByRole('table')
   expect(ruleGroups().map(([name]) => name)).toEqual(['Bizum enviados', 'Hogar', 'Restaurantes', 'Viajes'])
 })
 

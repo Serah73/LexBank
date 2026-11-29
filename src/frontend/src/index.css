@@ -55,6 +55,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-income: var(--income);
+  --color-expense: var(--expense);
   --color-destructive: var(--destructive);
 }
 

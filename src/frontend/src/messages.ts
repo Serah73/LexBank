@@ -99,6 +99,17 @@ export const ruleSignNames: Record<RuleSign, string> = {
   Income: 'Ingreso',
 }
 
+export const ruleSignSymbols: Record<RuleSign, string> = {
+  Any: '±',
+  Expense: '−',
+  Income: '+',
+}
+
+// The short form of a rule, for lists: "…" marks the sides where the word may go on.
+export function abbreviatePattern(pattern: string) {
+  return pattern.replace(/^\*|\*$/g, '…')
+}
+
 // A "*" at the start or the end of a pattern relaxes that side of the whole-word match.
 export function describeRule({ pattern, sign }: Pick<Rule, 'pattern' | 'sign'>): string {
   const word = pattern.replace(/^\*|\*$/g, '')
