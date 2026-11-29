@@ -147,7 +147,7 @@ The project is under active development.
 | Creation of a rule from a correction | Implemented |
 | Replacement of the category of an existing rule | Implemented |
 | Application of the current rules to the saved transactions, keeping the user's corrections | Implemented |
-| Viewing the list of rules, ordered by which one wins first | Implemented |
+| Viewing the rules, grouped by category and ordered by which one wins first | Implemented |
 | Editing and deleting rules | Planned |
 | Accuracy measurement of the categorization engine, overall and by bank | Implemented |
 | Summary charts: split of spending and gains, spending by category, monthly balance and count of transactions | Implemented |
