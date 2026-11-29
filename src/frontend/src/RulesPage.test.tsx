@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
+import { trackedResponse } from './trackedAnswers'
 
 afterEach(() => {
   cleanup()
@@ -98,12 +99,14 @@ it('lands on the log-in page after logging out from the rules page', async () =>
 
 it('shows no rules when the response is not a list', async () => {
   window.history.pushState({}, '', '/rules')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json('unexpected')))
+  const listed = trackedResponse('unexpected')
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(listed.response))
 
   render(<App />)
+  await listed.processed()
 
-  await screen.findByRole('heading', { name: 'Reglas' })
-  await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
+  expect(screen.getByRole('heading', { name: 'Reglas' })).toBeDefined()
+  expect(screen.queryByRole('table')).toBeNull()
 })
 
 it.each([
