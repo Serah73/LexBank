@@ -1,12 +1,17 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
+import { bankNames, categoryNames } from './messages'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   window.history.pushState({}, '', '/')
 })
+
+// The tests must not depend on how many categories or banks there are.
+const categoryTotal = Object.keys(categoryNames).length
+const bankTotal = Object.keys(bankNames).length
 
 const emptyHistory = { months: [] }
 
@@ -157,9 +162,9 @@ it('chooses every bank and every category except internal movements at first', a
 
   await openFilters()
 
-  expect(checkboxes('Categorías')).toHaveLength(19)
+  expect(checkboxes('Categorías')).toHaveLength(categoryTotal)
   expect(uncheckedNames('Categorías')).toEqual(['Movimientos internos'])
-  expect(checkboxes('Bancos')).toHaveLength(2)
+  expect(checkboxes('Bancos')).toHaveLength(bankTotal)
   expect(uncheckedNames('Bancos')).toEqual([])
   expect(totals()).toEqual(['110,00\u00a0€', '0,00\u00a0€', '2'])
 })
@@ -207,7 +212,7 @@ it('chooses every category or none at once', async () => {
 
   fireEvent.click(group.getByRole('button', { name: 'Ninguna' }))
 
-  expect(uncheckedNames('Categorías')).toHaveLength(19)
+  expect(uncheckedNames('Categorías')).toHaveLength(checkboxes('Categorías').length)
   expect(totals()).toEqual(['0,00\u00a0€', '0,00\u00a0€', '0'])
 
   fireEvent.click(group.getByRole('button', { name: 'Todas' }))
@@ -226,7 +231,7 @@ it('chooses every bank or none at once', async () => {
 
   fireEvent.click(group.getByRole('button', { name: 'Ninguno' }))
 
-  expect(uncheckedNames('Bancos')).toHaveLength(2)
+  expect(uncheckedNames('Bancos')).toHaveLength(checkboxes('Bancos').length)
   expect(totals()).toEqual(['0,00\u00a0€', '0,00\u00a0€', '0'])
 
   fireEvent.click(group.getByRole('button', { name: 'Todos' }))
@@ -279,7 +284,7 @@ it('shows how much is chosen while the filters are closed', async () => {
   renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
   await screen.findByRole('button', { name: 'Filtros' })
 
-  expect(activeFilters()).toContain('18 de 19 categorías')
+  expect(activeFilters()).toContain(`${categoryTotal - 1} de ${categoryTotal} categorías`)
 
   fireEvent.click(filtersToggle())
 
@@ -301,7 +306,7 @@ it('shows a tag for each choice when there are three or fewer', async () => {
   check('Mascotas')
   fireEvent.click(filtersToggle())
 
-  expect(activeFilters()).toEqual(['4 de 19 categorías', 'Ruralvía', 'Revolut'])
+  expect(activeFilters()).toEqual([`4 de ${categoryTotal} categorías`, 'Ruralvía', 'Revolut'])
 })
 
 it('says when nothing is chosen', async () => {

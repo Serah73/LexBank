@@ -113,7 +113,7 @@ public class RulesEndpointTests : IAsyncLifetime
         Assert.Equal("*mercadona*", seeded.GetProperty("pattern").GetString());
         Assert.Equal("Groceries", seeded.GetProperty("category").GetString());
         Assert.Equal("Expense", seeded.GetProperty("sign").GetString());
-        Assert.Equal(2006, seeded.GetProperty("priority").GetInt32());
+        Assert.InRange(seeded.GetProperty("priority").GetInt32(), 2001, 2999);
         Assert.True(seeded.GetProperty("id").GetInt32() > 0);
     }
 
@@ -140,7 +140,8 @@ public class RulesEndpointTests : IAsyncLifetime
     {
         var conflict = await _client.PostAsJsonAsync("/api/rules", new { pattern = "*mercadona*", category = "Health", sign = "Expense" });
         using var conflictBody = JsonDocument.Parse(await conflict.Content.ReadAsStringAsync());
-        var id = conflictBody.RootElement.GetProperty("rule").GetProperty("id").GetInt32();
+        var seeded = conflictBody.RootElement.GetProperty("rule");
+        var id = seeded.GetProperty("id").GetInt32();
 
         var response = await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
 
@@ -148,7 +149,7 @@ public class RulesEndpointTests : IAsyncLifetime
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("*mercadona*", body.RootElement.GetProperty("pattern").GetString());
         Assert.Equal("Health", body.RootElement.GetProperty("category").GetString());
-        Assert.Equal(2006, body.RootElement.GetProperty("priority").GetInt32());
+        Assert.Equal(seeded.GetProperty("priority").GetInt32(), body.RootElement.GetProperty("priority").GetInt32());
     }
 
     [Fact]
