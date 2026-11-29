@@ -7,7 +7,7 @@ public class ApplyRules(ITransactionRepository repository, IRuleRepository ruleR
     public async Task<ApplyRulesResult> ExecuteAsync(string email)
     {
         var categorizer = new Categorizer(await ruleRepository.ListAsync(email));
-        var changed = 0;
+        var changedIds = new List<int>();
         foreach (var transaction in await repository.ListAsync(email))
         {
             var categorization = categorizer.Categorize(transaction.Description, transaction.Amount);
@@ -17,9 +17,9 @@ public class ApplyRules(ITransactionRepository repository, IRuleRepository ruleR
 
             // A transaction corrected while the rules are applied is left as the user set it.
             var updated = await repository.TryUpdateCategorizationAsync(email, transaction, category, categorization.Rule);
-            if (updated && category != transaction.Category) changed++;
+            if (updated && category != transaction.Category) changedIds.Add(transaction.Id);
         }
 
-        return new(changed, Accuracy.From(await repository.ListAsync(email)));
+        return new(changedIds.Count, changedIds, Accuracy.From(await repository.ListAsync(email)));
     }
 }

@@ -778,6 +778,29 @@ public class StatementsEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ApplyRules_ReturnsTheIdsOfTheTransactionsWhoseCategoryChanged()
+    {
+        var reader = new StubStatementReader
+        {
+            Transactions =
+            [
+                new Transaction(new DateOnly(2025, 1, 10), "zzz finca qqq", -23.40m, 100m, Bank.Ruralvia),
+                new Transaction(new DateOnly(2025, 1, 9), "zzz sin regla qqq", -5m, 123.40m, Bank.Ruralvia),
+                new Transaction(new DateOnly(2025, 1, 8), "tj-mercadona finca-no", -7m, 128.40m, Bank.Ruralvia),
+            ],
+        };
+        using var client = await ClientReadingWithAsync(reader);
+        using var uploaded = JsonDocument.Parse(await (await client.PostAsync("/api/statements", AnyFileUpload())).Content.ReadAsStringAsync());
+        var expected = uploaded.RootElement.GetProperty("transactions")[0].GetProperty("id").GetInt32();
+        await client.PostAsJsonAsync("/api/rules", new { pattern = "zzz finca", category = "Restaurants", sign = "Expense" });
+
+        var response = await client.PostAsync("/api/transactions/apply-rules", null);
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal([expected], body.RootElement.GetProperty("changedIds").EnumerateArray().Select(id => id.GetInt32()));
+    }
+
+    [Fact]
     public async Task ApplyRules_RuleCategoryReplaced_RecategorizesItsTransactions()
     {
         using var client = await ClientReadingWithAsync(ReaderWithOneTransaction("zzz finca qqq"));

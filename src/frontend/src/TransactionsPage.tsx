@@ -91,6 +91,7 @@ function TransactionsPage() {
   const [correctionError, setCorrectionError] = useState<CorrectionError | null>(null)
 
   const [applied, setApplied] = useState<number | null>(null)
+  const [updatedIds, setUpdatedIds] = useState<number[]>([])
   const [applyError, setApplyError] = useState<ApplyRulesError | null>(null)
 
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
@@ -124,6 +125,7 @@ function TransactionsPage() {
     if (!file) return
     event.target.value = ''
     setApplied(null)
+    setUpdatedIds([])
     setApplyError(null)
     setCorrectionError(null)
     setOffer(null)
@@ -154,6 +156,7 @@ function TransactionsPage() {
 
   async function handleCategoryChange(id: number, category: Category) {
     setApplied(null)
+    setUpdatedIds((current) => current.filter((updatedId) => updatedId !== id))
     setApplyError(null)
     setCorrectionError(null)
     setOffer(null)
@@ -185,25 +188,32 @@ function TransactionsPage() {
 
   async function handleApplyRules() {
     setApplied(null)
+    setUpdatedIds([])
     setApplyError(null)
+    let changedIds: number[]
     try {
       const response = await fetch('/api/transactions/apply-rules', { method: 'POST' })
       const result = await response.json()
       if (!response.ok || !Number.isInteger(result?.changed)) throw new Error('The rules were not applied')
       setApplied(result.changed)
+      changedIds = Array.isArray(result.changedIds) ? result.changedIds : []
       setAccuracy(toAccuracy(result.accuracy))
     } catch {
       setApplyError('ApplyRulesFailed')
       return
     }
-    await reloadTransactions()
+    await reloadTransactions(changedIds)
   }
 
-  async function reloadTransactions() {
+  // The rows are marked together with the list that shows their new category.
+  async function reloadTransactions(changedIds: number[]) {
     try {
       const stored = await fetchStoredTransactions()
       if (stored === null) navigate('/login', { replace: true })
-      else setTransactions(stored)
+      else {
+        setTransactions(stored)
+        setUpdatedIds(changedIds)
+      }
     } catch {
       setApplyError('ReloadFailed')
     }
@@ -255,7 +265,7 @@ function TransactionsPage() {
             </TableHeader>
             <TableBody>
               {transactions.map((t, index) => (
-                <TableRow key={index}>
+                <TableRow key={index} className={updatedIds.includes(t.id) ? 'bg-tint/10' : undefined}>
                   <TableCell className="tabular-nums">{formatDate(t.date)}</TableCell>
                   <TableCell className="whitespace-normal">{t.description}</TableCell>
                   <TableCell className={`text-right font-medium tabular-nums ${t.amount > 0 ? 'text-income' : ''}`}>
@@ -273,6 +283,10 @@ function TransactionsPage() {
                         </option>
                       ))}
                     </select>
+                    {updatedIds.includes(t.id) && (
+                      // Words besides the tint of the row: color alone does not reach everybody.
+                      <span className="ml-2 rounded-full border border-tint px-2 py-0.5 text-xs text-tint">Actualizada</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-xs whitespace-normal text-muted-foreground">
                     {t.corrected ? 'Corregida por ti' : t.rule && describeRule(t.rule)}
