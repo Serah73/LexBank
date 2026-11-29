@@ -1,7 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
-import { trackedResponse } from './trackedAnswers'
 
 afterEach(() => {
   cleanup()
@@ -28,22 +27,46 @@ it('lands on the log-in page when opening the rules page without a session', asy
   expect(window.location.pathname).toBe('/login')
 })
 
-it('shows each rule as a sentence with its category', async () => {
+const ruleGroups = () =>
+  screen.getAllByRole('region').map((group) => [
+    within(group).getByRole('heading').textContent,
+    within(group)
+      .getAllByRole('cell')
+      .map((cell) => cell.textContent),
+  ])
+
+it('shows the rules of each category together under its name, the one that wins first at the top', async () => {
   window.history.pushState({}, '', '/rules')
   stubRules([
     { pattern: 'finca', sign: 'Expense', category: 'Restaurants' },
     { pattern: '*mercadona*', sign: 'Any', category: 'Groceries' },
+    { pattern: 'cena', sign: 'Expense', category: 'Restaurants' },
+    { pattern: 'lidl', sign: 'Expense', category: 'Groceries' },
+    { pattern: 'bar', sign: 'Expense', category: 'Restaurants' },
   ])
 
   render(<App />)
 
   await screen.findAllByRole('cell')
-  expect(screen.getAllByRole('cell').map((c) => c.textContent)).toEqual([
-    'Gasto con la palabra «finca»',
-    'Restaurantes',
-    'Movimiento cuya descripción contiene «mercadona»',
-    'Supermercado',
+  expect(ruleGroups()).toEqual([
+    ['Restaurantes', ['Gasto con la palabra «finca»', 'Gasto con la palabra «cena»', 'Gasto con la palabra «bar»']],
+    ['Supermercado', ['Movimiento cuya descripción contiene «mercadona»', 'Gasto con la palabra «lidl»']],
   ])
+})
+
+it('shows the categories in alphabetical order of their names', async () => {
+  window.history.pushState({}, '', '/rules')
+  stubRules([
+    { pattern: 'viaje', sign: 'Expense', category: 'Travel' },
+    { pattern: 'finca', sign: 'Expense', category: 'Restaurants' },
+    { pattern: 'ikea', sign: 'Expense', category: 'Home' },
+    { pattern: 'bizum', sign: 'Expense', category: 'BizumOut' },
+  ])
+
+  render(<App />)
+
+  await screen.findAllByRole('cell')
+  expect(ruleGroups().map(([name]) => name)).toEqual(['Bizum enviados', 'Hogar', 'Restaurantes', 'Viajes'])
 })
 
 it('goes between the transactions and the rules pages with the links of the layout', async () => {
@@ -97,21 +120,10 @@ it('lands on the log-in page after logging out from the rules page', async () =>
   expect(url).toBe('/api/session')
 })
 
-it('shows no rules when the response is not a list', async () => {
-  window.history.pushState({}, '', '/rules')
-  const listed = trackedResponse('unexpected')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(listed.response))
-
-  render(<App />)
-  await listed.processed()
-
-  expect(screen.getByRole('heading', { name: 'Reglas' })).toBeDefined()
-  expect(screen.queryByRole('table')).toBeNull()
-})
-
 it.each([
   ['the server answers an error', () => Promise.resolve(new Response(null, { status: 500 }))],
   ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ['the response is not a list', () => Promise.resolve(Response.json('unexpected'))],
 ])('shows an error and no rules when %s', async (_case, answer) => {
   window.history.pushState({}, '', '/rules')
   vi.stubGlobal('fetch', vi.fn(answer))
