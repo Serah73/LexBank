@@ -34,7 +34,7 @@ The system deliberately does **not** use artificial intelligence or machine lear
 
 - **Intended use:** family use, run locally; it is not designed as a public service.
 - **Users:** several users with email and password sign-up; each user sees only their own data. There are no roles.
-- **Categories and rules:** categories are common to all users. The predefined rules are shared and never modified; the rules a user creates, including those created from corrections, apply only to that user. Changing the category of a predefined rule disables it for that user and creates their own copy ([ADR-0010](docs/adr/0010-rules-per-user.md)).
+- **Categories and rules:** the predefined categories are shared by every user, and each user will be able to create, rename and delete their own ([ADR-0011](docs/adr/0011-categories-per-user.md), not implemented yet). The predefined rules are shared and never modified; the rules a user creates, including those created from corrections, apply only to that user. Changing the category of a predefined rule disables it for that user and creates their own copy ([ADR-0010](docs/adr/0010-rules-per-user.md)).
 - **Accuracy:** a transaction counts as a hit when its category equals the category of the rule the engine currently assigns to it; a transaction without a rule counts as a miss. A transaction that has a rule and has not been corrected therefore counts as a hit, so a wrong category that nobody corrects is not detected. The figure measures how well the current rules agree with the categories of the user, not how often the engine was right the first time: a miss disappears once a rule covers the correction and is applied. Each user sees the accuracy over their own transactions, overall and by bank. It is not broken down by category, because a correction moves a transaction to another category, so a miss would appear away from the rule that failed.
 - **Spending summary:** every transaction counts as income, spending or a movement between the user's own accounts, according to its category (an uncategorized amount counts as income when positive and as spending when negative). Refunds reduce the spending of their category. Movements between own accounts (savings and internal) are left out of the income, spending and split figures, and are shown apart in the count of transactions, which in turn leaves out transfers and Bizum payments, sent and received. In the split of spending and gains, each category appears on the side given by its net amount.
 - **Yearly history:** spending and gain are the negative and the positive amounts of the chosen categories and banks, added up apart: they are not netted and the classification of the spending summary does not apply, so these figures can differ from those of the summary. By default every category is chosen except internal movements.
@@ -125,6 +125,7 @@ Detailed instructions for each part:
 | [0008](docs/adr/0008-react-router-for-navigation.md) | Use React Router for navigation |
 | [0009](docs/adr/0009-tailwind-and-shadcn-for-styling.md) | Use Tailwind CSS and shadcn/ui for styling |
 | [0010](docs/adr/0010-rules-per-user.md) | Rules per user |
+| [0011](docs/adr/0011-categories-per-user.md) | Categories per user |
 
 ## Project status
 

@@ -1,6 +1,6 @@
 # ADR-0010: Rules per user
 
-- Status: Accepted
+- Status: Accepted; the part about categories is superseded by [ADR-0011](0011-categories-per-user.md)
 - Date: 2026-11-29
 
 ## Context
