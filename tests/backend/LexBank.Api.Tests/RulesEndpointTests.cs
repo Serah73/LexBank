@@ -258,6 +258,19 @@ public class RulesEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChangeRuleCategory_PredefinedRuleToItsCurrentCategory_KeepsThePredefinedRule()
+    {
+        var id = await PredefinedRuleIdAsync(_client);
+
+        var response = await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Groceries" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(id, body.RootElement.GetProperty("id").GetInt32());
+        Assert.Equal(id, await PredefinedRuleIdAsync(_client));
+    }
+
+    [Fact]
     public async Task ChangeRuleCategory_DisabledPredefinedRule_ReturnsNotFound()
     {
         var id = await PredefinedRuleIdAsync(_client);

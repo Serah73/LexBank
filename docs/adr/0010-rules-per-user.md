@@ -12,7 +12,7 @@
 ## Decision
 
 - **Ownership:** a rule is either predefined (seeded, without an owner) or owned by one user. A user sees and applies their own rules and the predefined ones they have not disabled. Categories stay common to all users.
-- **Predefined rules are never modified** by the application. Changing the category of one creates a copy owned by the user, with the new category and the priority of a new user rule, and disables the predefined rule for that user only.
+- **Predefined rules are never modified** by the application. Changing the category of one creates a copy owned by the user, with the new category and the priority of a new user rule, and disables the predefined rule for that user only. A copy is only created when something actually changes: asking for the current category changes nothing.
 - **Disabled rules:** the table `DisabledRule` holds, for each user, the predefined rules they have disabled, each one linked to the copy that took its place. Restoring a rule (not implemented yet) means removing that row; what happens then to the copy is still to be decided.
 - **Own rules** are changed in place.
 - **Priorities and duplicates** are computed over the rules that apply to the user, so two users can have rules with the same pattern and sign.

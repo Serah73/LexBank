@@ -9,6 +9,9 @@ public class ChangeRuleCategory(IRuleRepository repository)
         if (!Rule.CanAssign(category)) throw new InvalidRuleCategoryException();
 
         var rule = await repository.GetAsync(email, id);
+        // Only an actual change of the rule gives the user a copy of a predefined one.
+        if (rule.Category == category) return rule;
+
         if (!await repository.IsPredefinedAsync(id))
         {
             var changed = rule with { Category = category };
