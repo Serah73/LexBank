@@ -832,8 +832,10 @@ it('shows every category, "Sin categoría" included, in the selector of each tra
     'Viajes',
     'Mascotas',
     'Efectivo',
-    'Transferencias y Bizum enviados',
-    'Transferencias y Bizum recibidos',
+    'Transferencias enviadas',
+    'Transferencias recibidas',
+    'Bizum enviados',
+    'Bizum recibidos',
     'Sin categoría',
   ])
 })

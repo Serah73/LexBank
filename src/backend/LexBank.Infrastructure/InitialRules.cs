@@ -33,8 +33,10 @@ public static class InitialRules
             ["airline*", "hotel*", "*airbnb*", "aeropuerto", "booking", "bkg", "*vueling*", "*binter*", "*balearia*", "sixt"]),
         (15, Category.Pets, AmountSign.Expense, ["veterinario", "mascota", "*kiwoko*"]),
         (16, Category.Cash, AmountSign.Expense, ["cajero", "retirada"]),
-        (17, Category.TransfersOut, AmountSign.Expense, ["bizum", "trf", "transferencia"]),
-        (18, Category.TransfersIn, AmountSign.Income, ["bizum", "trf", "transferencia", "devolución"]));
+        (17, Category.BizumOut, AmountSign.Expense, ["bizum"]),
+        (18, Category.BizumIn, AmountSign.Income, ["bizum"]),
+        (19, Category.TransfersOut, AmountSign.Expense, ["trf", "transferencia"]),
+        (20, Category.TransfersIn, AmountSign.Income, ["trf", "transferencia", "devolución"]));
 
     private static List<(int Id, Rule Rule)> Build(params (int Priority, Category Category, AmountSign Sign, string[] Patterns)[] groups) =>
         groups.SelectMany(g => g.Patterns.Select((p, position) =>

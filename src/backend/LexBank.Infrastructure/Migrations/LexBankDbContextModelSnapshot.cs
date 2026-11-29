@@ -736,57 +736,57 @@ namespace LexBank.Infrastructure.Migrations
                         new
                         {
                             Id = 1701,
-                            Category = "TransfersOut",
+                            Category = "BizumOut",
                             Pattern = "bizum",
-                            Priority = 2017,
-                            Sign = "Expense"
-                        },
-                        new
-                        {
-                            Id = 1702,
-                            Category = "TransfersOut",
-                            Pattern = "trf",
-                            Priority = 2017,
-                            Sign = "Expense"
-                        },
-                        new
-                        {
-                            Id = 1703,
-                            Category = "TransfersOut",
-                            Pattern = "transferencia",
                             Priority = 2017,
                             Sign = "Expense"
                         },
                         new
                         {
                             Id = 1801,
-                            Category = "TransfersIn",
+                            Category = "BizumIn",
                             Pattern = "bizum",
                             Priority = 2018,
                             Sign = "Income"
                         },
                         new
                         {
-                            Id = 1802,
+                            Id = 1901,
+                            Category = "TransfersOut",
+                            Pattern = "trf",
+                            Priority = 2019,
+                            Sign = "Expense"
+                        },
+                        new
+                        {
+                            Id = 1902,
+                            Category = "TransfersOut",
+                            Pattern = "transferencia",
+                            Priority = 2019,
+                            Sign = "Expense"
+                        },
+                        new
+                        {
+                            Id = 2001,
                             Category = "TransfersIn",
                             Pattern = "trf",
-                            Priority = 2018,
+                            Priority = 2020,
                             Sign = "Income"
                         },
                         new
                         {
-                            Id = 1803,
+                            Id = 2002,
                             Category = "TransfersIn",
                             Pattern = "transferencia",
-                            Priority = 2018,
+                            Priority = 2020,
                             Sign = "Income"
                         },
                         new
                         {
-                            Id = 1804,
+                            Id = 2003,
                             Category = "TransfersIn",
                             Pattern = "devolución",
-                            Priority = 2018,
+                            Priority = 2020,
                             Sign = "Income"
                         });
                 });

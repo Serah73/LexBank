@@ -165,13 +165,13 @@ namespace LexBank.Infrastructure.Migrations
                     { 1503, "Pets", "*kiwoko*", 2015, "Expense" },
                     { 1601, "Cash", "cajero", 2016, "Expense" },
                     { 1602, "Cash", "retirada", 2016, "Expense" },
-                    { 1701, "TransfersOut", "bizum", 2017, "Expense" },
-                    { 1702, "TransfersOut", "trf", 2017, "Expense" },
-                    { 1703, "TransfersOut", "transferencia", 2017, "Expense" },
-                    { 1801, "TransfersIn", "bizum", 2018, "Income" },
-                    { 1802, "TransfersIn", "trf", 2018, "Income" },
-                    { 1803, "TransfersIn", "transferencia", 2018, "Income" },
-                    { 1804, "TransfersIn", "devolución", 2018, "Income" }
+                    { 1701, "BizumOut", "bizum", 2017, "Expense" },
+                    { 1801, "BizumIn", "bizum", 2018, "Income" },
+                    { 1901, "TransfersOut", "trf", 2019, "Expense" },
+                    { 1902, "TransfersOut", "transferencia", 2019, "Expense" },
+                    { 2001, "TransfersIn", "trf", 2020, "Income" },
+                    { 2002, "TransfersIn", "transferencia", 2020, "Income" },
+                    { 2003, "TransfersIn", "devolución", 2020, "Income" }
                 });
 
             migrationBuilder.CreateIndex(

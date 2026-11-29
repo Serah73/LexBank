@@ -20,5 +20,7 @@ public enum Category
     Cash,
     TransfersOut,
     TransfersIn,
+    BizumOut,
+    BizumIn,
     Uncategorized,
 }

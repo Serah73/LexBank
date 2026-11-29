@@ -21,6 +21,8 @@ export type Category =
   | 'Cash'
   | 'TransfersOut'
   | 'TransfersIn'
+  | 'BizumOut'
+  | 'BizumIn'
   | 'Uncategorized'
 
 export type RuleSign = 'Any' | 'Expense' | 'Income'
@@ -74,8 +76,10 @@ export const categoryNames: Record<Category, string> = {
   Travel: 'Viajes',
   Pets: 'Mascotas',
   Cash: 'Efectivo',
-  TransfersOut: 'Transferencias y Bizum enviados',
-  TransfersIn: 'Transferencias y Bizum recibidos',
+  TransfersOut: 'Transferencias enviadas',
+  TransfersIn: 'Transferencias recibidas',
+  BizumOut: 'Bizum enviados',
+  BizumIn: 'Bizum recibidos',
   Uncategorized: 'Sin categoría',
 }
 
