@@ -44,5 +44,6 @@ Run from `src/frontend`.
 - jsdom keeps the URL between tests: set the route with `window.history.pushState({}, '', '/rules')` before `render`, and restore `/` in `afterEach`.
 - jsdom has no layout: chart tests stub `ResizeObserver` (otherwise nothing is drawn) and `IntersectionObserver` (see `renderSummary` in `SummaryPage.test.tsx`). Wait for a legend with `findAllByRole('listitem')`; open a tooltip by focusing the chart's `application` role (see `focusChart` in `HistoryPage.test.tsx`). Verify colors, tooltip looks and layout by hand.
 - Replace `fetch` with `vi.stubGlobal('fetch', vi.fn(...))`; tests never call the real backend.
-- A `fetch` stub must answer by URL (and method): a queue of answers shared by every request gets consumed by another one, and a test can then pass for the wrong reason.
+- A `fetch` stub must answer by URL (and method): a queue of answers shared by every request gets consumed by another one, and a test can then pass for the wrong reason. This includes sharing one `Response`: its body can only be read once, so create one for each request.
+- Before asserting that something did not happen after an answer, wait until the app has processed it with `trackedResponse` or `trackedFailure` (`trackedAnswers.ts`). A fixed wait, or `waitFor` over something that is not on screen yet, can end before the app is done.
 - Test names describe behavior the user can observe (`'shows the stored transactions when the page loads'`). Query the DOM by role or visible text, not by implementation details.

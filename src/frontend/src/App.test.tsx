@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
+import { trackedFailure, trackedResponse } from './trackedAnswers'
 
 afterEach(() => {
   cleanup()
@@ -28,6 +29,16 @@ function stubApi(upload: () => Promise<Response>, stored: unknown[] = []) {
     'fetch',
     vi.fn((_url: string, init?: RequestInit) =>
       init?.method === 'POST' ? upload() : Promise.resolve(Response.json(stored)),
+    ),
+  )
+}
+
+// Answers each request of the page load with its own response: a body can only be read once.
+function stubStored(transactions: unknown[]) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 0 } : transactions)),
     ),
   )
 }
@@ -578,14 +589,9 @@ it('leaves the rule cell empty for a transaction without rule', async () => {
 })
 
 it('shows the stored transactions when the page loads', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(
-      Response.json([
-        { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Uncategorized', rule: null },
-      ]),
-    ),
-  )
+  stubStored([
+    { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Uncategorized', rule: null },
+  ])
 
   render(<App />)
 
@@ -595,14 +601,9 @@ it('shows the stored transactions when the page loads', async () => {
 })
 
 it('shows dates and amounts of the transactions in Spanish format', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(
-      Response.json([
-        { date: '2025-03-04', description: 'ALQUILER', amount: -1234567.5, balance: 12.3, bank: 'Ruralvia', category: 'Home', rule: null },
-      ]),
-    ),
-  )
+  stubStored([
+    { date: '2025-03-04', description: 'ALQUILER', amount: -1234567.5, balance: 12.3, bank: 'Ruralvia', category: 'Home', rule: null },
+  ])
 
   render(<App />)
 
@@ -612,14 +613,9 @@ it('shows dates and amounts of the transactions in Spanish format', async () => 
 })
 
 it('shows income with a plus sign so it does not rely on color', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(
-      Response.json([
-        { date: '2025-03-05', description: 'NOMINA', amount: 1500, balance: 2500, bank: 'Ruralvia', category: 'Salary', rule: null },
-      ]),
-    ),
-  )
+  stubStored([
+    { date: '2025-03-05', description: 'NOMINA', amount: 1500, balance: 2500, bank: 'Ruralvia', category: 'Salary', rule: null },
+  ])
 
   render(<App />)
 
@@ -631,8 +627,10 @@ it('does not replace an uploaded statement with a late response to the initial l
   let resolveStored!: (response: Response) => void
   vi.stubGlobal(
     'fetch',
-    vi.fn((_url: string, init?: RequestInit) =>
-      init?.method === 'POST'
+    vi.fn((url: string, init?: RequestInit) =>
+      url === '/api/transactions/accuracy'
+        ? Promise.resolve(Response.json({ hits: 0, total: 0 }))
+        : init?.method === 'POST'
         ? Promise.resolve(
             Response.json({
               transactions: [
@@ -650,8 +648,9 @@ it('does not replace an uploaded statement with a late response to the initial l
   uploadFile(container)
   await screen.findByRole('table')
 
-  resolveStored(Response.json([]))
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  const stored = trackedResponse([])
+  resolveStored(stored.response)
+  await stored.processed()
 
   expect(cellTexts()).toEqual([
     '10/01/2025',
@@ -676,8 +675,10 @@ it('does not show stored transactions from a late initial load after a rejected 
   let resolveStored!: (response: Response) => void
   vi.stubGlobal(
     'fetch',
-    vi.fn((_url: string, init?: RequestInit) =>
-      init?.method === 'POST'
+    vi.fn((url: string, init?: RequestInit) =>
+      url === '/api/transactions/accuracy'
+        ? Promise.resolve(Response.json({ hits: 0, total: 0 }))
+        : init?.method === 'POST'
         ? Promise.resolve(Response.json({ error: 'UnsupportedStatement' }, { status: 400 }))
         : new Promise<Response>((resolve) => {
             resolveStored = resolve
@@ -688,27 +689,40 @@ it('does not show stored transactions from a late initial load after a rejected 
   uploadFile(container)
   await screen.findByRole('alert')
 
-  resolveStored(Response.json([{ date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 }]))
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  const stored = trackedResponse([{ date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 }])
+  resolveStored(stored.response)
+  await stored.processed()
 
   expect(screen.queryByRole('table')).toBeNull()
 })
 
 it('keeps the page usable when the stored transactions cannot be loaded', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+  const stored = trackedFailure()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      url === '/api/transactions/accuracy' ? Promise.resolve(Response.json({ hits: 0, total: 0 })) : stored.failure,
+    ),
+  )
 
   const { container } = render(<App />)
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await stored.processed()
 
   expect(container.querySelector('input[type="file"]')).not.toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('does not show the table when there are no stored transactions', async () => {
-  stubApi(() => Promise.reject(new Error('no upload expected')), [])
+  const stored = trackedResponse([])
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      Promise.resolve(url === '/api/transactions/accuracy' ? Response.json({ hits: 0, total: 0 }) : stored.response),
+    ),
+  )
 
   render(<App />)
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await stored.processed()
 
   expect(screen.queryByRole('table')).toBeNull()
 })
@@ -793,14 +807,9 @@ it('clears the skipped message when a later upload fails', async () => {
 })
 
 it('shows every category, "Sin categoría" included, in the selector of each transaction', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(
-      Response.json([
-        { id: 1, date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Groceries', rule: null, corrected: false },
-      ]),
-    ),
-  )
+  stubStored([
+    { id: 1, date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Groceries', rule: null, corrected: false },
+  ])
 
   render(<App />)
 
@@ -1349,16 +1358,15 @@ it('shows the accuracy of the engine as a whole percentage with hits and total',
 })
 
 it('shows no accuracy when there are no transactions', async () => {
-  const readAccuracy = vi.fn(() => Promise.resolve({ hits: 0, total: 0 }))
+  const accuracy = trackedResponse({ hits: 0, total: 0 })
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) =>
-      Promise.resolve(url === '/api/transactions/accuracy' ? { ok: true, status: 200, json: readAccuracy } : Response.json([])),
+      Promise.resolve(url === '/api/transactions/accuracy' ? accuracy.response : Response.json([])),
     ),
   )
   render(<App />)
-  await waitFor(() => expect(readAccuracy).toHaveBeenCalled())
-  await new Promise((resolve) => setTimeout(resolve))
+  await accuracy.processed()
 
   expect(screen.queryByText(/Aciertos del motor/)).toBeNull()
 })
@@ -1481,16 +1489,15 @@ it('updates the breakdown from the correction response', async () => {
 })
 
 it('shows no breakdown when there are no transactions', async () => {
-  const readAccuracy = vi.fn(() => Promise.resolve({ hits: 0, total: 0, byBank: [] }))
+  const accuracy = trackedResponse({ hits: 0, total: 0, byBank: [] })
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) =>
-      Promise.resolve(url === '/api/transactions/accuracy' ? { ok: true, status: 200, json: readAccuracy } : Response.json([])),
+      Promise.resolve(url === '/api/transactions/accuracy' ? accuracy.response : Response.json([])),
     ),
   )
   render(<App />)
-  await waitFor(() => expect(readAccuracy).toHaveBeenCalled())
-  await new Promise((resolve) => setTimeout(resolve))
+  await accuracy.processed()
 
   expect(screen.queryByRole('table')).toBeNull()
 })
