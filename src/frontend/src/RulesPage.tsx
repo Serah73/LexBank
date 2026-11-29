@@ -97,7 +97,7 @@ function RulesPage() {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-primary">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="font-semibold tracking-wide text-primary-foreground uppercase">Categoría</TableHead>
+                  <TableHead className="border-r font-semibold tracking-wide text-primary-foreground uppercase">Categoría</TableHead>
                   <TableHead className="font-semibold tracking-wide text-primary-foreground uppercase">
                     Reglas (la primera gana)
                   </TableHead>
@@ -106,7 +106,7 @@ function RulesPage() {
               <TableBody>
                 {categories.map((category) => (
                   <TableRow key={category}>
-                    <TableHead scope="row" className="align-top py-2">
+                    <TableHead scope="row" className="border-r py-2 align-top">
                       {categoryNames[category]}
                     </TableHead>
                     <TableCell className="whitespace-normal">
