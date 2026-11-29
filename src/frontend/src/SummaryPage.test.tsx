@@ -45,8 +45,13 @@ class StubIntersectionObserver {
   disconnect() {}
 }
 
-function scrollTo(region: HTMLElement) {
-  const [target, callback] = [...observed].find(([element]) => element.contains(region))!
+async function scrollTo(region: HTMLElement) {
+  // The charts are observed in an effect, which may run after the quick access shows up.
+  const [target, callback] = await vi.waitFor(() => {
+    const entry = [...observed].find(([element]) => element.contains(region))
+    if (!entry) throw new Error('The chart is not observed yet')
+    return entry
+  })
   act(() => callback([{ target, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
 }
 
@@ -127,9 +132,10 @@ it('lists the legends in the order of the bars', async () => {
   const balance = await findChart('Balance mensual')
   const counts = await findChart('Movimientos por categoría')
 
-  const legend = (chart: typeof balance) => chart.getAllByRole('listitem').map((item) => item.textContent)
-  expect(legend(balance)).toEqual(['Ingresos', 'Gastos'])
-  expect(legend(counts)).toEqual([
+  // Recharts may draw the legend a moment after the chart.
+  const legend = async (chart: typeof balance) => (await chart.findAllByRole('listitem')).map((item) => item.textContent)
+  expect(await legend(balance)).toEqual(['Ingresos', 'Gastos'])
+  expect(await legend(counts)).toEqual([
     'Sale de la cuenta',
     'Entra en la cuenta',
     'Sale de la cuenta (entre cuentas propias)',
@@ -180,10 +186,10 @@ it('marks the quick access of the chart in view', async () => {
   const current = () =>
     quickAccess.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.textContent)
 
-  scrollTo(screen.getByRole('region', { name: 'Balance mensual' }))
+  await scrollTo(screen.getByRole('region', { name: 'Balance mensual' }))
   expect(current()).toEqual(['Balance por mes'])
 
-  scrollTo(screen.getByRole('region', { name: 'Reparto de gastos' }))
+  await scrollTo(screen.getByRole('region', { name: 'Reparto de gastos' }))
   expect(current()).toEqual(['Reparto'])
 })
 

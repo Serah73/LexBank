@@ -439,7 +439,7 @@ it('shows a generic error when the request fails because the server is unreachab
   expect(alert.textContent).toBe('No se pudo procesar el fichero')
 })
 
-it('shows the transactions table with date, description, amount and balance', async () => {
+it('shows the transactions table without the balance', async () => {
   stubApi(() =>
     Promise.resolve(
       Response.json({
@@ -456,7 +456,7 @@ it('shows the transactions table with date, description, amount and balance', as
 
   await screen.findByRole('table')
   const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
-  expect(headers).toEqual(['Fecha', 'Descripción', 'Importe', 'Saldo', 'Banco', 'Categoría', 'Regla'])
+  expect(headers).toEqual(['Fecha', 'Descripción', 'Importe', 'Banco', 'Categoría', 'Regla'])
 })
 
 it('shows the bank name of each transaction in the table', async () => {
@@ -591,7 +591,7 @@ it('shows the stored transactions when the page loads', async () => {
 
   await screen.findByRole('table')
   const cells = cellTexts()
-  expect(cells).toEqual(['10/01/2025', 'COMPRA', '-23,45\u00a0€', '1000,00\u00a0€', 'Ruralvía', 'Sin categoría', ''])
+  expect(cells).toEqual(['10/01/2025', 'COMPRA', '-23,45\u00a0€', 'Ruralvía', 'Sin categoría', ''])
 })
 
 it('shows dates and amounts of the transactions in Spanish format', async () => {
@@ -608,7 +608,7 @@ it('shows dates and amounts of the transactions in Spanish format', async () => 
 
   await screen.findByRole('table')
   // Intl separates the amount and the euro sign with a non-breaking space.
-  expect(cellTexts().slice(0, 4)).toEqual(['04/03/2025', 'ALQUILER', '-1.234.567,50\u00a0€', '12,30\u00a0€'])
+  expect(cellTexts().slice(0, 3)).toEqual(['04/03/2025', 'ALQUILER', '-1.234.567,50\u00a0€'])
 })
 
 it('shows income with a plus sign so it does not rely on color', async () => {
@@ -624,7 +624,7 @@ it('shows income with a plus sign so it does not rely on color', async () => {
   render(<App />)
 
   await screen.findByRole('table')
-  expect(cellTexts().slice(2, 4)).toEqual(['+1500,00\u00a0€', '2500,00\u00a0€'])
+  expect(cellTexts()[2]).toBe('+1500,00\u00a0€')
 })
 
 it('does not replace an uploaded statement with a late response to the initial load', async () => {
@@ -657,7 +657,6 @@ it('does not replace an uploaded statement with a late response to the initial l
     '10/01/2025',
     'COMPRA',
     '-23,45\u00a0€',
-    '1000,00\u00a0€',
     'Ruralvía',
     'Sin categoría',
     '',

@@ -10,8 +10,8 @@ The backend follows Clean Architecture ([ADR-0002](../../docs/adr/0002-clean-arc
 
 | Project | Responsibility | References |
 |---|---|---|
-| `LexBank.Domain` | Business concepts: `Transaction`, `Bank`, `Category`, `AmountSign`, `Rule`, `Categorization`, `Categorizer`, `FailedRow`, `FailedRowReason`, `Accuracy`, `BankAccuracy`, `Summary`, `CategorySpending`, `MonthBalance`, `CategoryCount`, `CategoryShare`, `User`. | Nothing |
-| `LexBank.Application` | Use cases (`UploadStatement`, `CorrectCategory`, `CreateRule`, `ChangeRuleCategory`, `ApplyRules`, `GetAccuracy`, `GetSummary`, `SignUp`, `LogIn`) and the interfaces they need (`IStatementReader`, `ITransactionRepository`, `IRuleRepository`, `IUserRepository`, `IPasswordHasher`). | Domain |
+| `LexBank.Domain` | Business concepts: `Transaction`, `Bank`, `Category`, `AmountSign`, `Rule`, `Categorization`, `Categorizer`, `FailedRow`, `FailedRowReason`, `Accuracy`, `BankAccuracy`, `Summary`, `CategorySpending`, `MonthBalance`, `CategoryCount`, `CategoryShare`, `History`, `MonthlyMovement`, `User`. | Nothing |
+| `LexBank.Application` | Use cases (`UploadStatement`, `CorrectCategory`, `CreateRule`, `ChangeRuleCategory`, `ApplyRules`, `GetAccuracy`, `GetSummary`, `GetHistory`, `SignUp`, `LogIn`) and the interfaces they need (`IStatementReader`, `ITransactionRepository`, `IRuleRepository`, `IUserRepository`, `IPasswordHasher`). | Domain |
 | `LexBank.Infrastructure` | Implementations: `RuralviaXlsxReader` (ClosedXML), `RevolutCsvReader`, `EfTransactionRepository`, `EfRuleRepository`, `EfUserRepository` and `LexBankDbContext` (EF Core), `InitialRules` (the seeded rules), `IdentityPasswordHasher` (password hashing with `Microsoft.Extensions.Identity.Core`), migrations. | Application |
 | `LexBank.Api` | Minimal API endpoints and dependency injection. | Application, Infrastructure |
 
@@ -23,6 +23,7 @@ The backend follows Clean Architecture ([ADR-0002](../../docs/adr/0002-clean-arc
 | `GET` | `/api/transactions` | Requires a session. Returns the stored transactions of the user of the session, newest first. |
 | `GET` | `/api/transactions/accuracy` | Requires a session. Returns `{ "hits", "total", "byBank" }`, the accuracy of the engine over the stored transactions of the user of the session (`0`, `0` and an empty list when there are none). |
 | `GET` | `/api/transactions/summary` | Requires a session. Returns `{ "spendingByCategory", "byMonth", "countByCategory", "spendingShare", "gainShare" }`, the summary of the stored transactions of the user of the session (five empty lists when there are none). |
+| `GET` | `/api/transactions/history` | Requires a session. Returns `{ "months" }`, the monthly history of the stored transactions of the user of the session, with all the years in one response (an empty list when there are none). |
 | `PUT` | `/api/transactions/{id}/category` | Requires a session. Changes the category of one of the user's transactions from a JSON body `{ "category": "Restaurants" }` and returns `200 OK` with `{ "transaction", "accuracy" }`: the updated transaction and the accuracy after the change. |
 | `POST` | `/api/transactions/apply-rules` | Requires a session. Categorizes the stored transactions of the user again with the current rules, without a body, and returns `200 OK` with `{ "changed", "accuracy" }`: the number of transactions whose category changed and the accuracy afterwards. A corrected transaction keeps its category, and a transaction corrected while the rules are being applied is left as the user set it. |
 | `GET` | `/api/rules` | Requires a session. Returns every rule (`pattern`, `sign` and `category`), seeded or not, ordered so that the one that wins first comes first. The priority and the id are not part of the response. |
@@ -63,6 +64,8 @@ The summary is computed on each request from the stored transactions. Each trans
 | `gainShare` | `{ "category", "amount" }` | Categories with a positive net amount. |
 
 Movements between own accounts appear only in `countByCategory`. In the two shares, the negative and positive `Uncategorized` amounts are not netted against each other, so that category can appear in both; a category with a net amount of zero appears in neither.
+
+The history is computed on each request from the stored transactions. `months` has one item for each month, category and bank with transactions: `{ "month", "category", "bank", "outgoing", "incoming", "outgoingCount", "incomingCount" }`. `month` is its first day; `outgoing` and `incoming` are the negative and the positive amounts added up apart, both given as positive numbers, and the two counts are the number of those transactions. Every category is included, and zero amounts are not counted. Items are ordered by month and then by category and bank, in the order in which their codes are defined.
 
 In the development environment, the interactive documentation (Swagger UI) is available at `http://localhost:5236/swagger`.
 

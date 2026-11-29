@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import HistoryPage from './HistoryPage'
 import Layout from './Layout'
 import LogInPage from './LogInPage'
 import RulesPage from './RulesPage'
@@ -15,6 +16,7 @@ function App() {
         <Route element={<Layout />}>
           <Route path="/transactions" element={<TransactionsPage />} />
           <Route path="/summary" element={<SummaryPage />} />
+          <Route path="/history" element={<HistoryPage />} />
           <Route path="/rules" element={<RulesPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/transactions" replace />} />

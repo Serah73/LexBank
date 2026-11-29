@@ -1,0 +1,341 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import App from './App'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  window.history.pushState({}, '', '/')
+})
+
+const emptyHistory = { months: [] }
+
+function stubHistory(answer: () => Response) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => Promise.resolve(url === '/api/transactions/history' ? answer() : Response.json([]))),
+  )
+}
+
+// jsdom has no layout: without a size, the charts draw nothing.
+class SizedResizeObserver {
+  callback: ResizeObserverCallback
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback
+  }
+  observe() {
+    this.callback([{ contentRect: { width: 900, height: 600 } } as ResizeObserverEntry], this)
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+type Row = {
+  month: string
+  category: string
+  bank: string
+  outgoing?: number
+  incoming?: number
+  outgoingCount?: number
+  incomingCount?: number
+}
+
+function renderHistory(...rows: Row[]) {
+  window.history.pushState({}, '', '/history')
+  vi.stubGlobal('ResizeObserver', SizedResizeObserver)
+  const months = rows.map((row) => ({ outgoing: 0, incoming: 0, outgoingCount: 0, incomingCount: 0, ...row }))
+  stubHistory(() => Response.json({ months }))
+  render(<App />)
+}
+
+it('goes to the history page with the link of the layout', async () => {
+  window.history.pushState({}, '', '/rules')
+  stubHistory(() => Response.json(emptyHistory))
+  render(<App />)
+
+  fireEvent.click(await screen.findByRole('link', { name: 'Histórico' }))
+
+  await screen.findByRole('heading', { name: 'Histórico' })
+  expect(window.location.pathname).toBe('/history')
+})
+
+it('lands on the log-in page when opening the history without a session', async () => {
+  window.history.pushState({}, '', '/history')
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+
+  render(<App />)
+
+  await screen.findByRole('form', { name: 'Iniciar sesión' })
+  expect(window.location.pathname).toBe('/login')
+})
+
+it('says there is nothing to show when there are no transactions', async () => {
+  window.history.pushState({}, '', '/history')
+  stubHistory(() => Response.json(emptyHistory))
+
+  render(<App />)
+
+  await screen.findByText('Todavía no hay movimientos en el histórico')
+})
+
+it.each([
+  ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ['the server answers an error', () => Promise.resolve(Response.json(emptyHistory, { status: 500 }))],
+  ['the answer is not a history', () => Promise.resolve(Response.json({ months: 'none' }))],
+  ['the answer is empty', () => Promise.resolve(Response.json(null))],
+])('shows an error when the history cannot be loaded because %s', async (_, answer) => {
+  window.history.pushState({}, '', '/history')
+  vi.stubGlobal('fetch', vi.fn(answer))
+
+  render(<App />)
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar el histórico')
+  expect(window.location.pathname).toBe('/history')
+})
+
+it('shows every month of the most recent year in both charts', async () => {
+  renderHistory(
+    { month: '2025-05-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+    { month: '2026-03-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 20, outgoingCount: 1 },
+  )
+
+  for (const name of ['Gasto y ganancia', 'Número de movimientos']) {
+    const chart = within(await screen.findByRole('region', { name }))
+    const months = await chart.findAllByText(/^[a-z]{3,4} \d{4}$/)
+    expect(months.map((m) => m.textContent)).toEqual(
+      ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'].map((m) => `${m} 2026`),
+    )
+  }
+})
+
+function totals() {
+  return ['Gasto total', 'Ganancia total', 'Total de movimientos'].map(
+    (name) => screen.getByRole('status', { name }).textContent,
+  )
+}
+
+it('shows the totals of the chosen year and switches to another year with transactions', async () => {
+  renderHistory(
+    { month: '2024-05-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Salary', bank: 'Ruralvia', incoming: 1500, incomingCount: 1 },
+    { month: '2026-03-01', category: 'Groceries', bank: 'Revolut', outgoing: 20.5, incoming: 5, outgoingCount: 2, incomingCount: 1 },
+  )
+
+  const year = (await screen.findByRole('combobox', { name: 'Año' })) as HTMLSelectElement
+  expect(within(year).getAllByRole('option').map((o) => o.textContent)).toEqual(['2026', '2024'])
+  expect(year.value).toBe('2026')
+  expect(totals()).toEqual(['20,50\u00a0€', '1505,00\u00a0€', '4'])
+
+  fireEvent.change(year, { target: { value: '2024' } })
+
+  expect(totals()).toEqual(['10,00\u00a0€', '0,00\u00a0€', '1'])
+  expect(await screen.findAllByText('may 2024')).not.toHaveLength(0)
+})
+
+const filtersToggle = () => screen.getByRole('button', { name: 'Filtros' })
+
+async function openFilters() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Filtros' }))
+}
+
+function checkboxes(group: string) {
+  return within(screen.getByRole('group', { name: group })).getAllByRole('checkbox') as HTMLInputElement[]
+}
+
+function uncheckedNames(group: string) {
+  return checkboxes(group)
+    .filter((box) => !box.checked)
+    .map((box) => box.labels?.[0].textContent)
+}
+
+it('chooses every bank and every category except internal movements at first', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'Savings', bank: 'Revolut', outgoing: 100, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Internal', bank: 'Ruralvia', outgoing: 40, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+  )
+
+  await openFilters()
+
+  expect(checkboxes('Categorías')).toHaveLength(19)
+  expect(uncheckedNames('Categorías')).toEqual(['Movimientos internos'])
+  expect(checkboxes('Bancos')).toHaveLength(2)
+  expect(uncheckedNames('Bancos')).toEqual([])
+  expect(totals()).toEqual(['110,00\u00a0€', '0,00\u00a0€', '2'])
+})
+
+it('shows the totals of the chosen categories and banks only', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'TransfersOut', bank: 'Ruralvia', outgoing: 100, outgoingCount: 1 },
+    { month: '2026-02-01', category: 'TransfersOut', bank: 'Revolut', outgoing: 30, outgoingCount: 2 },
+    { month: '2026-02-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+    { month: '2026-03-01', category: 'Internal', bank: 'Ruralvia', incoming: 40, incomingCount: 1 },
+  )
+  await openFilters()
+  const check = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
+  expect(totals()).toEqual(['140,00\u00a0€', '0,00\u00a0€', '4'])
+
+  check('Supermercado')
+  check('Revolut')
+
+  expect(totals()).toEqual(['100,00\u00a0€', '0,00\u00a0€', '1'])
+
+  check('Movimientos internos')
+  check('Revolut')
+
+  expect(totals()).toEqual(['130,00\u00a0€', '40,00\u00a0€', '4'])
+})
+
+it('names the amounts as spending and gain', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+
+  for (const name of ['Gasto y ganancia', 'Número de movimientos']) {
+    const chart = within(await screen.findByRole('region', { name }))
+    // Recharts may draw the legend a moment after the chart.
+    const legend = await chart.findAllByRole('listitem')
+    expect(legend.map((item) => item.textContent)).toEqual(['Gasto', 'Ganancia'])
+  }
+})
+
+it('chooses every category or none at once', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'Internal', bank: 'Ruralvia', outgoing: 40, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+  )
+  await openFilters()
+  const group = within(screen.getByRole('group', { name: 'Categorías' }))
+
+  fireEvent.click(group.getByRole('button', { name: 'Ninguna' }))
+
+  expect(uncheckedNames('Categorías')).toHaveLength(19)
+  expect(totals()).toEqual(['0,00\u00a0€', '0,00\u00a0€', '0'])
+
+  fireEvent.click(group.getByRole('button', { name: 'Todas' }))
+
+  expect(uncheckedNames('Categorías')).toEqual([])
+  expect(totals()).toEqual(['50,00\u00a0€', '0,00\u00a0€', '2'])
+})
+
+it('chooses every bank or none at once', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Groceries', bank: 'Revolut', outgoing: 5, outgoingCount: 1 },
+  )
+  await openFilters()
+  const group = within(screen.getByRole('group', { name: 'Bancos' }))
+
+  fireEvent.click(group.getByRole('button', { name: 'Ninguno' }))
+
+  expect(uncheckedNames('Bancos')).toHaveLength(2)
+  expect(totals()).toEqual(['0,00\u00a0€', '0,00\u00a0€', '0'])
+
+  fireEvent.click(group.getByRole('button', { name: 'Todos' }))
+
+  expect(uncheckedNames('Bancos')).toEqual([])
+  expect(totals()).toEqual(['15,00\u00a0€', '0,00\u00a0€', '2'])
+})
+
+it('opens and closes the filters', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  const toggle = await screen.findByRole('button', { name: 'Filtros' })
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('group', { name: 'Categorías' })).toBeNull()
+
+  fireEvent.click(toggle)
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('group', { name: 'Categorías' })).toBeDefined()
+  expect(screen.getByRole('group', { name: 'Bancos' })).toBeDefined()
+
+  fireEvent.click(toggle)
+
+  expect(screen.queryByRole('group', { name: 'Categorías' })).toBeNull()
+})
+
+it('keeps the choice after closing the filters', async () => {
+  renderHistory(
+    { month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 },
+    { month: '2026-01-01', category: 'Home', bank: 'Ruralvia', outgoing: 5, outgoingCount: 1 },
+  )
+  await openFilters()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Supermercado' }))
+
+  fireEvent.click(filtersToggle())
+
+  expect(totals()).toEqual(['5,00\u00a0€', '0,00\u00a0€', '1'])
+
+  fireEvent.click(filtersToggle())
+
+  expect(uncheckedNames('Categorías')).toEqual(['Movimientos internos', 'Supermercado'])
+})
+
+const activeFilters = () =>
+  within(screen.getByRole('list', { name: 'Filtros activos' }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent)
+
+it('shows how much is chosen while the filters are closed', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  await screen.findByRole('button', { name: 'Filtros' })
+
+  expect(activeFilters()).toContain('18 de 19 categorías')
+
+  fireEvent.click(filtersToggle())
+
+  expect(screen.queryByRole('list', { name: 'Filtros activos' })).toBeNull()
+})
+
+it('shows a tag for each choice when there are three or fewer', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  await openFilters()
+  const check = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ninguna' }))
+  for (const name of ['Viajes', 'Supermercado', 'Hogar']) check(name)
+
+  fireEvent.click(filtersToggle())
+
+  expect(activeFilters()).toEqual(['Supermercado', 'Hogar', 'Viajes', 'Ruralvía', 'Revolut'])
+
+  fireEvent.click(filtersToggle())
+  check('Mascotas')
+  fireEvent.click(filtersToggle())
+
+  expect(activeFilters()).toEqual(['4 de 19 categorías', 'Ruralvía', 'Revolut'])
+})
+
+it('says when nothing is chosen', async () => {
+  renderHistory({ month: '2026-01-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+  await openFilters()
+  fireEvent.click(screen.getByRole('button', { name: 'Ninguna' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ninguno' }))
+
+  fireEvent.click(filtersToggle())
+
+  expect(activeFilters()).toEqual(['Ninguna categoría', 'Ningún banco'])
+})
+
+// Focusing a chart with the keyboard opens the tooltip of its first month.
+async function focusChart(name: string) {
+  const chart = within(await screen.findByRole('region', { name }))
+  fireEvent.focus(await chart.findByRole('application'))
+  return chart
+}
+
+it('says the chosen filters leave a month without movements', async () => {
+  renderHistory({ month: '2026-03-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+
+  const chart = await focusChart('Gasto y ganancia')
+
+  expect(await chart.findByText('Sin movimientos con los filtros elegidos')).toBeDefined()
+})
+
+it('announces the notice of an empty month to screen readers', async () => {
+  renderHistory({ month: '2026-03-01', category: 'Groceries', bank: 'Ruralvia', outgoing: 10, outgoingCount: 1 })
+
+  const chart = await focusChart('Gasto y ganancia')
+
+  const notice = await chart.findByRole('status')
+  expect(notice.textContent).toContain('Sin movimientos con los filtros elegidos')
+  expect(notice.getAttribute('aria-live')).toBe('assertive')
+})

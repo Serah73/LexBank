@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { formatAmount, formatDate, formatMovement } from './format'
+import { formatDate, formatMovement } from './format'
 import { applyRulesErrorMessages, bankNames, categoryNames, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule,failedRowMessages, statementErrorMessages } from './messages'
 import type { ApplyRulesError, Bank, Category, CorrectionError, FailedRowReason, Rule, StatementError } from './messages'
 import { ErrorMessage, SuccessMessage } from './Message'
@@ -246,7 +246,6 @@ function TransactionsPage() {
                 <TableHead>Fecha</TableHead>
                 <TableHead>Descripción</TableHead>
                 <TableHead className="text-right">Importe</TableHead>
-                <TableHead className="text-right">Saldo</TableHead>
                 <TableHead>Banco</TableHead>
                 <TableHead>Categoría</TableHead>
                 <TableHead>Regla</TableHead>
@@ -260,7 +259,6 @@ function TransactionsPage() {
                   <TableCell className={`text-right font-medium tabular-nums ${t.amount > 0 ? 'text-income' : ''}`}>
                     {formatMovement(t.amount)}
                   </TableCell>
-                  <TableCell className="text-right text-muted-foreground tabular-nums">{formatAmount(t.balance)}</TableCell>
                   <TableCell>{bankNames[t.bank]}</TableCell>
                   <TableCell>
                     <select aria-label={`Categoría de ${t.description}`} value={t.category}

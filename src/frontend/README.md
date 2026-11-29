@@ -8,13 +8,14 @@ For the purpose and scope of the project, see the [main README](../../README.md)
 
 The application has a minimalist dark design for desktop screens, built with Tailwind CSS and shadcn/ui ([ADR-0009](../../docs/adr/0009-tailwind-and-shadcn-for-styling.md)). Mobile screens are out of scope.
 
-- Five pages, each with its own address ([ADR-0008](../../docs/adr/0008-react-router-for-navigation.md)): `/login`, `/signup`, `/transactions`, `/summary` and `/rules`. The address `/` redirects to `/transactions`.
+- Six pages, each with its own address ([ADR-0008](../../docs/adr/0008-react-router-for-navigation.md)): `/login`, `/signup`, `/transactions`, `/summary`, `/history` and `/rules`. The address `/` redirects to `/transactions`.
 - `/login` shows the log-in form (email and password), which starts the session, takes the user to `/transactions` and shows a general message when the credentials are not valid. `/signup` shows the sign-up form, which creates an account and confirms it, with each error from the API shown under its field; it does not start a session. Each of the two pages links to the other. In development, the log-in form is prefilled with the [development account](../backend/README.md#run).
-- The pages that need a session (`/transactions`, `/summary` and `/rules`) share a side navigation with the logo, a link to each of them, the current one highlighted, and a button to log out, which ends the session and goes to `/login`.
+- The pages that need a session (`/transactions`, `/summary`, `/history` and `/rules`) share a side navigation with the logo, a link to each of them, the current one highlighted, and a button to log out, which ends the session and goes to `/login`.
 - Dates and amounts are shown in Spanish format, in euros. Income carries a plus sign and expenses a minus sign, so they do not depend on color alone. Error and success messages carry an icon.
 - `/rules` lists every rule, the one that wins first at the top, as a Spanish sentence (the same one shown in the transactions table) with its category. If the rules cannot be loaded, a message is shown.
 - `/summary` charts the stored transactions, in this order: two rings that split the total spending and the total gains by category, each with its total and a legend with amounts and percentages (beyond eight categories, the seven largest are shown and the rest are grouped); the net spending of each category around a zero line; the monthly income and spending and the monthly surplus or deficit, side by side on wide windows; and the number of outgoing and incoming transactions of each category, with movements between own accounts in separate colors. A chart without data is hidden. A line of dots on the right edge gives quick access to each group of charts and highlights the one in view. A message is shown when there are no transactions or the summary cannot be loaded.
-- `/transactions` shows the import part: a file input to import an XLSX or CSV statement, the transactions table (date, description, amount, balance, bank, category and the rule that assigned it, written as a Spanish sentence) and the list of rows that could not be read.
+- `/history` follows a year month by month. The year is chosen among those with transactions, the most recent one first. It shows the total spending, the total gain and the number of transactions of the year, and two charts with its twelve months: spending and gain, and the number of transactions of each kind. A month without transactions in the choice stays at zero, and its tooltip, also announced to screen readers, says that the chosen filters leave it without movements. A panel of filters, closed at first, chooses the categories and the banks, one by one or all or none at once; by default every bank and every category except internal movements is chosen. While the panel is closed, each of the two selections shows a tag per choice when there are three or fewer, their number when there are more, or that nothing is chosen. A message is shown when there are no transactions or the history cannot be loaded.
+- `/transactions` shows the import part: a file input to import an XLSX or CSV statement, the transactions table (date, description, amount, bank, category and the rule that assigned it, written as a Spanish sentence) and the list of rows that could not be read.
 - Above the table, `/transactions` shows the accuracy of the engine as a whole percentage with the hits and the total (for example "Aciertos del motor: 87 % (174 de 200)"). It is loaded when the page opens and updated from the response of an import, a category correction or "Aplicar reglas". It is not shown when there are no transactions.
 - Below that figure, a table titled "Por banco" shows the same percentage, hits and total for each bank that has transactions. It is updated and hidden together with the overall figure.
 - The category of each transaction is a selector with every category, "Sin categoría" included. Choosing another one saves it at once and the rule cell then reads "Corregida por ti"; if saving fails, the row keeps its previous category and a message is shown in that panel. After a correction to a category other than "Sin categoría", a "Crear regla" form, in a panel floating at the bottom right that does not block the page, offers to create a rule with an editable pattern taken from the transaction's description (the whole words that fit in 100 characters), the new category and the sign of the amount; the user can confirm or decline, and the errors of the API are shown under the pattern field. When a rule with the same pattern and sign already exists with another category, the form shows its current category and asks whether to replace it with the new one; "Reemplazar" changes the category of that rule and "No reemplazar" goes back to the form to edit the pattern.
@@ -52,15 +53,21 @@ src/AuthLayout.tsx        Frame shared by the log-in and sign-up pages
 src/TransactionsPage.tsx  Transactions page: import, table and corrections
 src/RulesPage.tsx         Rules page: the list of rules
 src/SummaryPage.tsx       Summary page: loads the summary and lays out the charts
-src/*Chart.tsx            One component per kind of chart of the summary page
+src/*Chart.tsx            One component per kind of chart
 src/ChartCard.tsx         Card and title shared by the charts
 src/chartStyles.tsx       Styles shared by the charts
-src/ChartNav.tsx          Quick access to the charts
+src/ChartNav.tsx          Quick access to the charts of the summary page
+src/HistoryPage.tsx       History page: loads the history, with its year, totals and charts
+src/historyTotals.ts      Totals and months of the history
+src/FiltersPanel.tsx      Collapsible panel of the history filters
+src/HistoryFilter.tsx     Group of checkboxes of one filter
+src/FilterSummary.tsx     Summary of the choice while the filters are closed
 src/SignUpForm.tsx        Sign-up form
 src/LogInForm.tsx         Log-in form
 src/App.test.tsx          Tests of the log-in and transactions pages
 src/RulesPage.test.tsx    Tests of the rules page and the navigation
 src/SummaryPage.test.tsx  Tests of the summary page
+src/HistoryPage.test.tsx  Tests of the history page
 src/messages.ts           Translation of the API codes into user-facing text
 src/format.ts             Spanish format of dates, months, amounts and percentages
 src/Message.tsx           Error and success messages
