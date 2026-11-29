@@ -112,6 +112,9 @@ function TransactionsPage() {
       .catch(() => {})
   }, [navigate])
 
+  // Counts the actions that replace the list: the answers to an older one are dropped.
+  const listVersion = useRef(0)
+
   function showError(code: StatementError) {
     uploaded.current = true
     setTransactions([])
@@ -124,6 +127,7 @@ function TransactionsPage() {
     const file = event.target.files?.[0]
     if (!file) return
     event.target.value = ''
+    listVersion.current++
     setApplied(null)
     setUpdatedIds([])
     setApplyError(null)
@@ -187,6 +191,7 @@ function TransactionsPage() {
   }
 
   async function handleApplyRules() {
+    const version = ++listVersion.current
     setApplied(null)
     setUpdatedIds([])
     setApplyError(null)
@@ -194,28 +199,30 @@ function TransactionsPage() {
     try {
       const response = await fetch('/api/transactions/apply-rules', { method: 'POST' })
       const result = await response.json()
+      if (version !== listVersion.current) return
       if (!response.ok || !Number.isInteger(result?.changed)) throw new Error('The rules were not applied')
       setApplied(result.changed)
       changedIds = Array.isArray(result.changedIds) ? result.changedIds : []
       setAccuracy(toAccuracy(result.accuracy))
     } catch {
-      setApplyError('ApplyRulesFailed')
+      if (version === listVersion.current) setApplyError('ApplyRulesFailed')
       return
     }
-    await reloadTransactions(changedIds)
+    await reloadTransactions(version, changedIds)
   }
 
   // The rows are marked together with the list that shows their new category.
-  async function reloadTransactions(changedIds: number[]) {
+  async function reloadTransactions(version: number, changedIds: number[]) {
     try {
       const stored = await fetchStoredTransactions()
+      if (version !== listVersion.current) return
       if (stored === null) navigate('/login', { replace: true })
       else {
         setTransactions(stored)
         setUpdatedIds(changedIds)
       }
     } catch {
-      setApplyError('ReloadFailed')
+      if (version === listVersion.current) setApplyError('ReloadFailed')
     }
   }
 

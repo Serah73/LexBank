@@ -1311,6 +1311,77 @@ it('removes the marks when the rules are applied again, also if it fails', async
   expect(updatedRows()).toEqual([])
 })
 
+// A page with the transaction "ANTERIOR". The answer chosen to be late arrives only when the test releases it.
+function renderWithALateAnswer(lateAnswer: 'the rules are applied' | 'the list is reloaded', body: unknown) {
+  const late = trackedResponse(body)
+  let release!: () => void
+  const pending = new Promise<Response>((resolve) => (release = () => resolve(late.response)))
+  const old = [storedTransaction({ id: 7, description: 'ANTERIOR' })]
+  let applications = 0
+  let lists = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/transactions/apply-rules') {
+        applications++
+        if (lateAnswer === 'the rules are applied' && applications === 1) return pending
+        return Promise.resolve(Response.json({ changed: 0, changedIds: [] }))
+      }
+      if (init?.method === 'POST') {
+        return Promise.resolve(
+          Response.json({ transactions: [storedTransaction({ id: 9, description: 'IMPORTADO' })], failedRows: [] }),
+        )
+      }
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      lists++
+      // The first list is the one of the page load.
+      if (lateAnswer === 'the list is reloaded' && lists === 2) return pending
+      return Promise.resolve(Response.json(old))
+    }),
+  )
+  const view = render(<App />)
+  const arrive = async () => {
+    release()
+    await late.processed()
+  }
+  return { ...view, arrive, lists: () => lists }
+}
+
+it.each(['the rules are applied', 'the list is reloaded'] as const)(
+  'keeps the imported file when the answer of "%s" arrives after the import',
+  async (lateAnswer) => {
+    const body = lateAnswer === 'the rules are applied'
+      ? { changed: 1, changedIds: [7] }
+      : [storedTransaction({ id: 7, description: 'ANTERIOR' })]
+    const { container, arrive, lists } = renderWithALateAnswer(lateAnswer, body)
+    await screen.findByText('ANTERIOR')
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+    if (lateAnswer === 'the list is reloaded') await waitFor(() => expect(lists()).toBe(2))
+    uploadFile(container)
+    await screen.findByText('IMPORTADO')
+
+    await arrive()
+
+    expect(screen.getByText('IMPORTADO')).toBeTruthy()
+    expect(screen.queryByText('ANTERIOR')).toBeNull()
+    expect(screen.queryByText('Actualizada')).toBeNull()
+  },
+)
+
+it('keeps the result of the last application when an older reload arrives after it', async () => {
+  const { arrive, lists } = renderWithALateAnswer('the list is reloaded', [storedTransaction({ id: 7, description: 'ATRASADO' })])
+  await screen.findByText('ANTERIOR')
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+  await waitFor(() => expect(lists()).toBe(2))
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+  await waitFor(() => expect(lists()).toBe(3))
+
+  await arrive()
+
+  expect(screen.queryByText('ATRASADO')).toBeNull()
+  expect(screen.getByText('ANTERIOR')).toBeTruthy()
+})
+
 it.each([
   ['the server answers an error', () => Promise.resolve(new Response(null, { status: 500 }))],
   ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
