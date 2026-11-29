@@ -12,7 +12,7 @@ public class CreateRule(IRuleRepository repository)
         if (!Rule.IsValidPattern(pattern)) throw new InvalidRulePatternException();
 
         var rules = await repository.ListAsync(email);
-        var existing = rules.FirstOrDefault(r => r.Sign == sign && string.Equals(r.Pattern, pattern, StringComparison.OrdinalIgnoreCase));
+        var existing = rules.FirstOrDefault(r => r.Sign == sign && r.HasPattern(pattern));
         if (existing is not null) throw new RuleAlreadyExistsException(existing);
 
         var rule = new Rule(pattern, category, sign, Rule.NextUserPriority(rules));

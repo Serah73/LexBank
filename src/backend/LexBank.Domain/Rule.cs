@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace LexBank.Domain;
 
 public record Rule(string Pattern, Category Category, AmountSign Sign = AmountSign.Any, int Priority = 0)
@@ -27,6 +30,17 @@ public record Rule(string Pattern, Category Category, AmountSign Sign = AmountSi
 
     // "Uncategorized" is the absence of a rule.
     public static bool CanAssign(Category category) => category != Category.Uncategorized;
+
+    // How texts are compared, by the engine and between patterns: case and accents are ignored.
+    public static string Normalize(string text)
+    {
+        var withoutAccents = text.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark);
+        return new string(withoutAccents.ToArray()).ToLowerInvariant();
+    }
+
+    // Two patterns that the engine cannot tell apart.
+    public bool HasPattern(string pattern) => Normalize(Pattern) == Normalize(pattern);
 
     public bool AcceptsAmount(decimal amount) => Sign switch
     {

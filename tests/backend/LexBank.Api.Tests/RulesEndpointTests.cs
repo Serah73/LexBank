@@ -161,6 +161,20 @@ public class RulesEndpointTests : IAsyncLifetime
         }
     }
 
+    // The engine ignores accents, so these rules would match the same descriptions as a predefined one.
+    [Theory]
+    [InlineData("nomina", "Income")]
+    [InlineData("CAFETERIA*", "Expense")]
+    [InlineData("*mercadóna*", "Expense")]
+    public async Task CreateRule_PatternThatOnlyDiffersInAccentsOrCase_ReturnsConflict(string pattern, string sign)
+    {
+        var response = await _client.PostAsJsonAsync("/api/rules", new { pattern, category = "Health", sign });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("RuleAlreadyExists", body.RootElement.GetProperty("error").GetString());
+    }
+
     [Fact]
     public async Task CreateRule_SamePatternAndSignAlreadyExistsWithAnotherCategory_ReturnsConflictWithTheExistingRule()
     {
