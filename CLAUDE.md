@@ -17,7 +17,7 @@ It is intended for family use, run locally, not as a public service.
 ## Expensive decisions
 
 - Multiple users with open email/password sign-up; each user sees only their own data; no roles.
-- Categories and rules are common to all users; rules created from corrections join the common set.
+- Categories are common to all users. Rules are per user (ADR-0010): the predefined ones are shared and never modified, and the ones a user creates are private.
 - Single currency: every amount is in EUR; no multi-currency support and no conversion.
 - Multi-language UI: Spanish and English only.
 - UI default language: Spanish. The API returns stable codes (enums), never user-facing text; the frontend translates them.
