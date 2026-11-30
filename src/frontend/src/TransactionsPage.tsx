@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMovement } from './format'
-import { applyRulesErrorMessages, bankNames, categoryNames, codesByName, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule, describeTotal } from './messages'
+import { applyRulesErrorMessages, bankNames, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule, describeTotal } from './messages'
 import type { ApplyRulesError, Bank, Category, CorrectionError, Rule } from './messages'
+import CategorySelect from './CategorySelect'
 import ImportDialog from './ImportDialog'
 import { ErrorMessage, SuccessMessage } from './Message'
 import RuleOfferForm from './RuleOfferForm'
@@ -298,18 +299,12 @@ function TransactionsPage() {
                   </TableCell>
                   <TableCell>{bankNames[t.bank]}</TableCell>
                   <TableCell>
-                    <select aria-label={`Categoría de ${t.description}`} value={t.category}
-                      // Not disabled while busy: that would take the focus away from a keyboard user.
-                      aria-disabled={busy}
-                      onChange={(event) => handleCategoryChange(t.id, event.target.value as Category)}
-                      className="h-8 w-44 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:opacity-50"
-                    >
-                      {codesByName(categoryNames).map((category) => (
-                        <option key={category} value={category}>
-                          {categoryNames[category]}
-                        </option>
-                      ))}
-                    </select>
+                    <CategorySelect
+                      label={`Categoría de ${t.description}`}
+                      category={t.category}
+                      busy={busy}
+                      onSelect={(category) => handleCategoryChange(t.id, category)}
+                    />
                     {marks.ids.includes(t.id) && (
                       // Words besides the tint of the row: color alone does not reach everybody.
                       <span className="ml-2 rounded-full border border-tint px-2 py-0.5 text-xs text-tint">{marks.label}</span>

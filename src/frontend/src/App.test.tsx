@@ -1839,3 +1839,127 @@ it('does not replace the list with a late initial load after applying the rules'
   expect(screen.getByText('APLICADA')).toBeTruthy()
   expect(screen.queryByText('ANTERIOR')).toBeNull()
 })
+
+// A selector of a stored transaction, in "Groceries", and the corrections it sends.
+async function renderACategorySelector() {
+  const fetchMock = stubCorrection(() =>
+    Promise.resolve(Response.json({ transaction: storedTransaction({ category: 'Health', corrected: true }) })),
+  )
+  render(<App />)
+  await screen.findByRole('table')
+  const saved = () =>
+    fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(init!.body as string).category)
+  return { selector: categorySelector('COMPRA'), saved }
+}
+
+// What a browser does when a key changes the choice of a closed selector.
+function moveWithTheKeyboard(selector: HTMLSelectElement, category: string, key = 'ArrowDown') {
+  fireEvent.keyDown(selector, { key })
+  fireEvent.change(selector, { target: { value: category } })
+}
+
+it('does not save while moving through the categories with the keyboard', async () => {
+  const { selector, saved } = await renderACategorySelector()
+
+  moveWithTheKeyboard(selector, 'Home')
+  moveWithTheKeyboard(selector, 'Health')
+
+  expect(selector.value).toBe('Health')
+  expect(saved()).toEqual([])
+})
+
+it('saves once the category chosen with the keyboard on Enter', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Home')
+  moveWithTheKeyboard(selector, 'Health')
+
+  fireEvent.keyDown(selector, { key: 'Enter' })
+  await screen.findByText('Corregida por ti')
+  fireEvent.blur(selector)
+
+  expect(saved()).toEqual(['Health'])
+})
+
+it('restores the previous category when leaving the field without pressing Enter', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Health')
+
+  fireEvent.keyDown(selector, { key: 'Tab' })
+  fireEvent.blur(selector)
+
+  expect(selector.value).toBe('Groceries')
+  expect(saved()).toEqual([])
+})
+
+it('restores the previous category on Esc', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Health')
+
+  fireEvent.keyDown(selector, { key: 'Escape' })
+  fireEvent.blur(selector)
+
+  expect(selector.value).toBe('Groceries')
+  expect(saved()).toEqual([])
+})
+
+it('saves at once a category chosen with the mouse after using the keyboard', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  fireEvent.keyDown(selector, { key: 'Escape' })
+  fireEvent.keyDown(selector, { key: 'ArrowDown' })
+
+  fireEvent.pointerDown(selector)
+  fireEvent.change(selector, { target: { value: 'Health' } })
+
+  await screen.findByText('Corregida por ti')
+  expect(saved()).toEqual(['Health'])
+})
+
+it('does not open the list when Enter confirms the choice made with the keyboard', async () => {
+  const { selector } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Health')
+
+  // fireEvent answers false when the default action of the browser, here opening the list, has been cancelled.
+  expect(fireEvent.keyDown(selector, { key: 'Enter' })).toBe(false)
+  await screen.findByText('Corregida por ti')
+  expect(fireEvent.keyDown(selector, { key: 'Enter' })).toBe(true)
+})
+
+// Corrects a category from its selector, which has the focus, as with the keyboard.
+async function openTheRuleOfferFromItsSelector() {
+  stubRules(() => Promise.resolve(new Response(null, { status: 201 })))
+  render(<App />)
+  await screen.findByRole('table')
+  const selector = categorySelector('TJ-MERCADONA FINCA')
+  selector.focus()
+  fireEvent.change(selector, { target: { value: 'Restaurants' } })
+  const form = within(await ruleForm())
+  return { selector, form, pattern: form.getByRole('textbox', { name: 'Patrón' }) }
+}
+
+it('moves the focus to the pattern field when the rule offer opens', async () => {
+  const { pattern } = await openTheRuleOfferFromItsSelector()
+
+  expect(document.activeElement).toBe(pattern)
+})
+
+it.each([
+  ['with Esc', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
+  ['with "Ahora no"', () => fireEvent.click(screen.getByRole('button', { name: 'Ahora no' }))],
+  ['after creating the rule', () => fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }))],
+])('closes the rule offer %s and returns the focus to the corrected selector', async (_case, close) => {
+  const { selector } = await openTheRuleOfferFromItsSelector()
+
+  close()
+
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull())
+  expect(document.activeElement).toBe(selector)
+})
+
+it('keeps the focus in the offer when it asks to replace the category, and Esc closes it', async () => {
+  const { form } = await submitRuleThatAlreadyExists(existingRule)
+
+  const replace = await form.findByRole('button', { name: 'Reemplazar' })
+  expect(document.activeElement).toBe(replace)
+  fireEvent.keyDown(replace, { key: 'Escape' })
+  expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
+})
