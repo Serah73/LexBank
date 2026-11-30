@@ -59,10 +59,21 @@ async function fetchAccuracy(): Promise<Accuracy | null> {
   return toAccuracy(response.ok ? await response.json() : null)
 }
 
+// Only a drawing of the figure written next to it, so it is hidden from screen readers.
+function HitsBar({ hits, total, className = 'h-2' }: Hits & { className?: string }) {
+  return (
+    <div aria-hidden="true" className={`overflow-hidden rounded-full bg-muted ${className}`}>
+      <div className="h-full rounded-full bg-tint" style={{ width: `${(hits / total) * 100}%` }} />
+    </div>
+  )
+}
+
 function BankAccuracyTable({ banks }: { banks: NonNullable<Accuracy['byBank']> }) {
   return (
     <Table>
-      <TableCaption className="mt-0 mb-2 [caption-side:top] text-left">Por banco</TableCaption>
+      <TableCaption className="mt-0 mb-2 [caption-side:top] text-left text-base font-semibold text-foreground">
+        Por banco
+      </TableCaption>
       <TableHeader>
         <TableRow>
           <TableHead>Banco</TableHead>
@@ -74,8 +85,11 @@ function BankAccuracyTable({ banks }: { banks: NonNullable<Accuracy['byBank']> }
           .sort((a, b) => compareByName(bankNames)(a.bank, b.bank))
           .map((group) => (
             <TableRow key={group.bank}>
-              <TableCell>{bankNames[group.bank]}</TableCell>
-              <TableCell className="text-right tabular-nums">{describeHits(group.hits, group.total)}</TableCell>
+              <TableCell className="font-medium">{bankNames[group.bank]}</TableCell>
+              <TableCell className="w-3/5 text-right tabular-nums">
+                {describeHits(group.hits, group.total)}
+                <HitsBar hits={group.hits} total={group.total} className="mt-1.5 h-1.5" />
+              </TableCell>
             </TableRow>
           ))}
       </TableBody>
@@ -243,12 +257,22 @@ function TransactionsPage() {
         </div>
       )}
       {accuracy && accuracy.total > 0 && (
-        <Card className="w-full max-w-md">
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-base font-medium">{describeAccuracy(accuracy.hits, accuracy.total)}</p>
-            {Array.isArray(accuracy.byBank) && <BankAccuracyTable banks={accuracy.byBank} />}
-          </CardContent>
-        </Card>
+        // The total first and, apart from it, its detail by bank. On narrow windows they stack.
+        <div className="flex flex-wrap items-stretch gap-4">
+          <Card className="w-full max-w-md justify-center border-t-4 border-t-tint">
+            <CardContent className="flex flex-col gap-4">
+              <p className="text-xl font-semibold">{describeAccuracy(accuracy.hits, accuracy.total)}</p>
+              <HitsBar hits={accuracy.hits} total={accuracy.total} className="h-3" />
+            </CardContent>
+          </Card>
+          {Array.isArray(accuracy.byBank) && (
+            <Card className="w-full max-w-md">
+              <CardContent>
+                <BankAccuracyTable banks={accuracy.byBank} />
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
       {transactions && transactions.length > 0 && (
         <Card className="overflow-visible py-0">
