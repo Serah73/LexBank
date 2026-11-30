@@ -54,7 +54,7 @@ async function submitSignUp(email: string, password: string) {
 }
 
 it('shows the log-in form when there is no session', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -65,7 +65,7 @@ it('shows the log-in form when there is no session', async () => {
 
 it('lands on the log-in page when opening a page without a session', async () => {
   window.history.pushState({}, '', '/transactions')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -75,7 +75,7 @@ it('lands on the log-in page when opening a page without a session', async () =>
 
 it('shows only the log-in form with a link to create an account', async () => {
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -87,7 +87,7 @@ it('shows only the log-in form with a link to create an account', async () => {
 it('prefills the log-in form with the development account in development', async () => {
   vi.stubEnv('MODE', 'development')
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -99,7 +99,7 @@ it('prefills the log-in form with the development account in development', async
 it('leaves the log-in form empty outside development', async () => {
   vi.stubEnv('MODE', 'production')
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -110,7 +110,7 @@ it('leaves the log-in form empty outside development', async () => {
 
 it('opens the sign-up page from the log-in page', async () => {
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
   render(<App />)
 
   fireEvent.click(await screen.findByRole('link', { name: 'Crear cuenta' }))
@@ -122,7 +122,7 @@ it('opens the sign-up page from the log-in page', async () => {
 
 it('goes back to the log-in page from the sign-up page', async () => {
   window.history.pushState({}, '', '/signup')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
   render(<App />)
 
   fireEvent.click(await screen.findByRole('link', { name: 'Iniciar sesión' }))
@@ -1097,76 +1097,6 @@ it('removes the marks when the rules are applied again, also if it fails', async
 })
 
 // A page with the transaction "ANTERIOR". The answer chosen to be late arrives only when the test releases it.
-function renderWithALateAnswer(lateAnswer: 'the rules are applied' | 'the list is reloaded', body: unknown) {
-  const late = trackedResponse(body)
-  let release!: () => void
-  const pending = new Promise<Response>((resolve) => (release = () => resolve(late.response)))
-  const old = [storedTransaction({ id: 7, description: 'ANTERIOR' })]
-  let imported = false
-  let applications = 0
-  let lists = 0
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string, init?: RequestInit) => {
-      if (url === '/api/transactions/apply-rules') {
-        applications++
-        if (lateAnswer === 'the rules are applied' && applications === 1) return pending
-        return Promise.resolve(Response.json({ changed: 0, changedIds: [] }))
-      }
-      if (init?.method === 'POST') {
-        imported = true
-        return Promise.resolve(uploadAnswer({ addedIds: [9] }))
-      }
-      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
-      lists++
-      // The first list is the one of the page load.
-      if (lateAnswer === 'the list is reloaded' && lists === 2) return pending
-      return Promise.resolve(Response.json(imported ? [storedTransaction({ id: 9, description: 'IMPORTADO' })] : old))
-    }),
-  )
-  const view = render(<App />)
-  const arrive = async () => {
-    release()
-    await late.processed()
-  }
-  return { ...view, arrive, lists: () => lists }
-}
-
-it.each(['the rules are applied', 'the list is reloaded'] as const)(
-  'keeps the imported file when the answer of "%s" arrives after the import',
-  async (lateAnswer) => {
-    const body = lateAnswer === 'the rules are applied'
-      ? { changed: 1, changedIds: [7] }
-      : [storedTransaction({ id: 7, description: 'ANTERIOR' })]
-    const { arrive, lists } = renderWithALateAnswer(lateAnswer, body)
-    await screen.findByText('ANTERIOR')
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
-    if (lateAnswer === 'the list is reloaded') await waitFor(() => expect(lists()).toBe(2))
-    await uploadFile()
-    await screen.findByText('IMPORTADO')
-
-    await arrive()
-
-    expect(screen.getByText('IMPORTADO')).toBeTruthy()
-    expect(screen.queryByText('ANTERIOR')).toBeNull()
-    expect(screen.queryByText('Actualizada')).toBeNull()
-  },
-)
-
-it('keeps the result of the last application when an older reload arrives after it', async () => {
-  const { arrive, lists } = renderWithALateAnswer('the list is reloaded', [storedTransaction({ id: 7, description: 'ATRASADO' })])
-  await screen.findByText('ANTERIOR')
-  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
-  await waitFor(() => expect(lists()).toBe(2))
-  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
-  await waitFor(() => expect(lists()).toBe(3))
-
-  await arrive()
-
-  expect(screen.queryByText('ATRASADO')).toBeNull()
-  expect(screen.getByText('ANTERIOR')).toBeTruthy()
-})
-
 it.each([
   ['the server answers an error', () => Promise.resolve(new Response(null, { status: 500 }))],
   ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
@@ -1292,6 +1222,21 @@ it('removes the apply rules error when a category is corrected', async () => {
   fireEvent.change(screen.getByRole('combobox', { name: 'Categoría de COMPRA' }), { target: { value: 'Health' } })
 
   expect(screen.queryByText('No se pudieron aplicar las reglas')).toBeNull()
+})
+
+it.each([
+  ['100 % with a miss', 199, 200, 'Aciertos del motor: 99 % (199 de 200)'],
+  ['0 % with a hit', 1, 300, 'Aciertos del motor: 1 % (1 de 300)'],
+])('does not round the accuracy to %s', async (_case, hits, total, expected) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits, total } : [storedTransaction()])),
+    ),
+  )
+  render(<App />)
+
+  expect(await screen.findByText(expected)).toBeTruthy()
 })
 
 it('shows the accuracy of the engine as a whole percentage with hits and total', async () => {
@@ -1650,38 +1595,6 @@ it('shows the total of stored transactions next to the title, also after an impo
   expect(await screen.findByText('2 movimientos')).toBeTruthy()
 })
 
-it('does not replace the list after an import with a late reload of an earlier application of the rules', async () => {
-  const late = trackedResponse([storedTransaction({ description: 'ANTERIOR' })])
-  let release!: () => void
-  const pending = new Promise<Response>((resolve) => (release = () => resolve(late.response)))
-  const lists = [
-    () => Promise.resolve(Response.json([storedTransaction({ description: 'ANTERIOR' })])),
-    () => pending,
-    () => Promise.resolve(Response.json([storedTransaction({ description: 'IMPORTADO' })])),
-  ]
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) => {
-      if (url === '/api/statements') return Promise.resolve(uploadAnswer({ addedIds: [7] }))
-      if (url === '/api/transactions/apply-rules') return Promise.resolve(Response.json({ changed: 0, changedIds: [] }))
-      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
-      return lists.shift()!()
-    }),
-  )
-  render(<App />)
-  await screen.findByRole('table')
-  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
-  await waitFor(() => expect(lists).toHaveLength(1))
-  await closeImportWindow(await importFiles('enero.xlsx'))
-  await screen.findByText('IMPORTADO')
-
-  release()
-  await late.processed()
-
-  expect(screen.getByText('IMPORTADO')).toBeTruthy()
-  expect(screen.queryByText('ANTERIOR')).toBeNull()
-})
-
 it('shows the accuracy of everything stored once the whole import has ended', async () => {
   let requests = 0
   const fetchMock = stubImportOfOneTransaction(() => (++requests === 1 ? { hits: 0, total: 1 } : { hits: 1, total: 2 }))
@@ -1770,4 +1683,341 @@ it('ignores a file that is already in the list, saying so, and imports the other
   pressImport(dialog)
   await waitFor(() => expect(uploadedNames(fetchMock)).toEqual(['enero.xlsx', 'febrero.csv', 'enero.xlsx']))
   await waitFor(() => expect(within(dialog).queryByRole('status')).toBeNull())
+})
+
+const limitReached = () => Promise.resolve(Response.json({ error: 'RuleLimitReached' }, { status: 409 }))
+
+it('says that the maximum number of rules has been reached when creating a rule', async () => {
+  await submitRule(limitReached)
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Has alcanzado el máximo de reglas')
+})
+
+it('says that the maximum number of rules has been reached when replacing a category', async () => {
+  const { form } = await submitRuleThatAlreadyExists(existingRule, limitReached)
+
+  fireEvent.click(await form.findByRole('button', { name: 'Reemplazar' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Has alcanzado el máximo de reglas')
+})
+
+const requestsTo = (fetchMock: ReturnType<typeof stubRules>, path: string) =>
+  fetchMock.mock.calls.filter(([url]) => url === path)
+
+const isDisabled = (button: HTMLElement) => (button as HTMLButtonElement).disabled
+
+it('creates the rule once when "Crear regla" is pressed twice', async () => {
+  const fetchMock = stubRules(() => new Promise<Response>(() => {}))
+  render(<App />)
+  await correctTo('Restaurants')
+  const form = within(await ruleForm())
+  const create = form.getByRole('button', { name: 'Crear regla' })
+
+  fireEvent.click(create)
+  fireEvent.click(create)
+
+  expect(requestsTo(fetchMock, '/api/rules')).toHaveLength(1)
+  expect(isDisabled(create)).toBe(true)
+  expect(isDisabled(form.getByRole('button', { name: 'Ahora no' }))).toBe(true)
+})
+
+it('replaces the category once when "Reemplazar" is pressed twice', async () => {
+  const { fetchMock, form } = await submitRuleThatAlreadyExists(existingRule, () => new Promise<Response>(() => {}))
+  const replace = await form.findByRole('button', { name: 'Reemplazar' })
+
+  fireEvent.click(replace)
+  fireEvent.click(replace)
+
+  expect(requestsTo(fetchMock, '/api/rules/7/category')).toHaveLength(1)
+  expect(isDisabled(replace)).toBe(true)
+  expect(isDisabled(form.getByRole('button', { name: 'No reemplazar' }))).toBe(true)
+})
+
+it('keeps the new rule offer when the answer for the previous one arrives late', async () => {
+  let answer!: () => void
+  stubRules(() => new Promise<Response>((resolve) => (answer = () => resolve(new Response(null, { status: 201 })))))
+  render(<App />)
+  await correctTo('Restaurants')
+  fireEvent.click(within(await ruleForm()).getByRole('button', { name: 'Crear regla' }))
+  await correctTo('Health')
+  await screen.findByText(/¿Categorizar como «Salud»/)
+
+  // A success closes the offer without reading a body: the app is done in the microtasks run before the next timer.
+  await act(async () => {
+    answer()
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+
+  expect(screen.getByText(/¿Categorizar como «Salud»/)).toBeTruthy()
+})
+
+// An answer the test sends when it wants to.
+function held() {
+  let send!: (response: Response) => void
+  const answer = new Promise<Response>((resolve) => (send = resolve))
+  return { answer, send }
+}
+
+const categorySelector = (description: string) =>
+  screen.getByRole('combobox', { name: `Categoría de ${description}` }) as HTMLSelectElement
+
+function expectOtherActions(allowed: boolean) {
+  expect(isDisabled(screen.getByRole('button', { name: 'Aplicar reglas' }))).toBe(!allowed)
+  expect(isDisabled(screen.getByRole('button', { name: 'Importar' }))).toBe(!allowed)
+  // Not disabled: that would take the focus away from a selector used with the keyboard.
+  for (const selector of screen.getAllByRole('combobox')) expect(selector.getAttribute('aria-disabled')).toBe(String(!allowed))
+}
+
+const twoStored = () => [storedTransaction({ id: 7, description: 'FINCA' }), storedTransaction({ id: 8, description: 'COMPRA' })]
+
+it('allows no other action while a correction is being saved', async () => {
+  const correction = held()
+  const fetchMock = stubCorrection(() => correction.answer, twoStored())
+  render(<App />)
+  await screen.findByRole('table')
+
+  fireEvent.change(categorySelector('FINCA'), { target: { value: 'Health' } })
+
+  expectOtherActions(false)
+  fireEvent.change(categorySelector('COMPRA'), { target: { value: 'Home' } })
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+  expect(categorySelector('COMPRA').value).toBe('Groceries')
+  correction.send(Response.json({ transaction: storedTransaction({ id: 7, description: 'FINCA', category: 'Health', corrected: true }) }))
+  await screen.findByText('Corregida por ti')
+  await waitFor(() => expectOtherActions(true))
+})
+
+it('allows no other action until the list is reloaded after applying the rules', async () => {
+  const reload = held()
+  let lists = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      if (url === '/api/transactions/apply-rules') return Promise.resolve(Response.json({ changed: 1, changedIds: [7] }))
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      return ++lists === 1 ? Promise.resolve(Response.json(twoStored())) : reload.answer
+    }),
+  )
+  render(<App />)
+  await screen.findByRole('table')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+
+  await screen.findByRole('status')
+  expectOtherActions(false)
+  reload.send(Response.json(twoStored()))
+  await screen.findByText('Actualizada')
+  expectOtherActions(true)
+})
+
+it('allows no other action until the list is reloaded after an import', async () => {
+  const reload = held()
+  let lists = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      if (url === '/api/statements') return Promise.resolve(uploadAnswer({ addedIds: [7] }))
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      return ++lists === 1 ? Promise.resolve(Response.json(twoStored())) : reload.answer
+    }),
+  )
+  render(<App />)
+  await screen.findByRole('table')
+
+  await uploadFile()
+
+  expectOtherActions(false)
+  reload.send(Response.json(twoStored()))
+  await screen.findByText('Nueva')
+  await waitFor(() => expectOtherActions(true))
+})
+
+it('does not replace the list with a late initial load after applying the rules', async () => {
+  const resolveStored = held()
+  let lists = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      if (url === '/api/transactions/apply-rules') return Promise.resolve(Response.json({ changed: 1, changedIds: [] }))
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      return ++lists === 1 ? resolveStored.answer : Promise.resolve(Response.json([storedTransaction({ description: 'APLICADA' })]))
+    }),
+  )
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Aplicar reglas' }))
+  await screen.findByText('APLICADA')
+
+  const stored = trackedResponse([storedTransaction({ description: 'ANTERIOR' })])
+  resolveStored.send(stored.response)
+  await stored.processed()
+
+  expect(screen.getByText('APLICADA')).toBeTruthy()
+  expect(screen.queryByText('ANTERIOR')).toBeNull()
+})
+
+it('does not replace the accuracy of a correction with a late one of the initial load', async () => {
+  const initial = held()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const transaction = storedTransaction({ category: 'Restaurants', corrected: true })
+        return Promise.resolve(Response.json({ transaction, accuracy: { hits: 0, total: 1 } }))
+      }
+      return url === '/api/transactions/accuracy' ? initial.answer : Promise.resolve(Response.json([storedTransaction()]))
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants', 'COMPRA')
+  await screen.findByText('Aciertos del motor: 0 % (0 de 1)')
+
+  const late = trackedResponse({ hits: 1, total: 1 })
+  initial.send(late.response)
+  await late.processed()
+
+  expect(screen.getByText('Aciertos del motor: 0 % (0 de 1)')).toBeTruthy()
+})
+
+// A selector of a stored transaction, in "Groceries", and the corrections it sends.
+async function renderACategorySelector() {
+  const fetchMock = stubCorrection(() =>
+    Promise.resolve(Response.json({ transaction: storedTransaction({ category: 'Health', corrected: true }) })),
+  )
+  render(<App />)
+  await screen.findByRole('table')
+  const saved = () =>
+    fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(init!.body as string).category)
+  return { selector: categorySelector('COMPRA'), saved }
+}
+
+// What a browser does when a key changes the choice of a closed selector.
+function moveWithTheKeyboard(selector: HTMLSelectElement, category: string, key = 'ArrowDown') {
+  fireEvent.keyDown(selector, { key })
+  fireEvent.change(selector, { target: { value: category } })
+}
+
+it('does not save while moving through the categories with the keyboard', async () => {
+  const { selector, saved } = await renderACategorySelector()
+
+  moveWithTheKeyboard(selector, 'Home')
+  moveWithTheKeyboard(selector, 'Health')
+
+  expect(selector.value).toBe('Health')
+  expect(saved()).toEqual([])
+})
+
+it('saves once the category chosen with the keyboard on Enter', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Home')
+  moveWithTheKeyboard(selector, 'Health')
+
+  fireEvent.keyDown(selector, { key: 'Enter' })
+  await screen.findByText('Corregida por ti')
+  fireEvent.blur(selector)
+
+  expect(saved()).toEqual(['Health'])
+})
+
+it('restores the previous category when leaving the field without pressing Enter', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Health')
+
+  fireEvent.keyDown(selector, { key: 'Tab' })
+  fireEvent.blur(selector)
+
+  expect(selector.value).toBe('Groceries')
+  expect(saved()).toEqual([])
+})
+
+it('restores the previous category on Esc', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Health')
+
+  fireEvent.keyDown(selector, { key: 'Escape' })
+  fireEvent.blur(selector)
+
+  expect(selector.value).toBe('Groceries')
+  expect(saved()).toEqual([])
+})
+
+it('saves at once a category chosen with the mouse after using the keyboard', async () => {
+  const { selector, saved } = await renderACategorySelector()
+  fireEvent.keyDown(selector, { key: 'Escape' })
+  fireEvent.keyDown(selector, { key: 'ArrowDown' })
+
+  fireEvent.pointerDown(selector)
+  fireEvent.change(selector, { target: { value: 'Health' } })
+
+  await screen.findByText('Corregida por ti')
+  expect(saved()).toEqual(['Health'])
+})
+
+it('does not open the list when Enter confirms the choice made with the keyboard', async () => {
+  const { selector } = await renderACategorySelector()
+  moveWithTheKeyboard(selector, 'Health')
+
+  // fireEvent answers false when the default action of the browser, here opening the list, has been cancelled.
+  expect(fireEvent.keyDown(selector, { key: 'Enter' })).toBe(false)
+  await screen.findByText('Corregida por ti')
+  expect(fireEvent.keyDown(selector, { key: 'Enter' })).toBe(true)
+})
+
+// Corrects a category from its selector, which has the focus, as with the keyboard.
+async function openTheRuleOfferFromItsSelector() {
+  stubRules(() => Promise.resolve(new Response(null, { status: 201 })))
+  render(<App />)
+  await screen.findByRole('table')
+  const selector = categorySelector('TJ-MERCADONA FINCA')
+  selector.focus()
+  fireEvent.change(selector, { target: { value: 'Restaurants' } })
+  const form = within(await ruleForm())
+  return { selector, form, pattern: form.getByRole('textbox', { name: 'Patrón' }) }
+}
+
+it('moves the focus to the pattern field when the rule offer opens', async () => {
+  const { pattern } = await openTheRuleOfferFromItsSelector()
+
+  expect(document.activeElement).toBe(pattern)
+})
+
+it.each([
+  ['with Esc', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
+  ['with "Ahora no"', () => fireEvent.click(screen.getByRole('button', { name: 'Ahora no' }))],
+  ['after creating the rule', () => fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }))],
+])('closes the rule offer %s and returns the focus to the corrected selector', async (_case, close) => {
+  const { selector } = await openTheRuleOfferFromItsSelector()
+
+  close()
+
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull())
+  expect(document.activeElement).toBe(selector)
+})
+
+it('keeps the focus in the offer when it asks to replace the category, and Esc closes it', async () => {
+  const { form } = await submitRuleThatAlreadyExists(existingRule)
+
+  const replace = await form.findByRole('button', { name: 'Reemplazar' })
+  expect(document.activeElement).toBe(replace)
+  fireEvent.keyDown(replace, { key: 'Escape' })
+  expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
+})
+
+it.each([
+  ['the server answers an error', () => Promise.resolve(new Response(null, { status: 500 }))],
+  ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
+])('stays on the page and shows a message when logging out fails because %s', async (_case, failure) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) =>
+      init?.method === 'DELETE'
+        ? failure()
+        : Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 0 } : [])),
+    ),
+  )
+  render(<App />)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cerrar la sesión')
+  expect(window.location.pathname).toBe('/transactions')
 })

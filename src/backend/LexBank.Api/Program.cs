@@ -143,6 +143,10 @@ app.MapPost("/api/rules", async (CreateRuleRequest request, ClaimsPrincipal user
     {
         return Results.BadRequest(new { error = "InvalidRulePattern" });
     }
+    catch (RuleLimitReachedException)
+    {
+        return Results.Conflict(new { error = "RuleLimitReached" });
+    }
     catch (RuleAlreadyExistsException exception)
     {
         return Results.Conflict(new { error = "RuleAlreadyExists", rule = exception.Existing });
@@ -159,6 +163,10 @@ app.MapPut("/api/rules/{id:int}/category", async (int id, ChangeRuleCategoryRequ
     catch (InvalidRuleCategoryException)
     {
         return Results.BadRequest();
+    }
+    catch (RuleLimitReachedException)
+    {
+        return Results.Conflict(new { error = "RuleLimitReached" });
     }
     catch (RuleNotFoundException)
     {

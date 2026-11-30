@@ -45,7 +45,7 @@ export type HistoryLoadError = 'HistoryLoadFailed'
 
 export type CorrectionError = 'CorrectionFailed'
 
-export type RuleError = 'InvalidRulePattern' | 'RuleAlreadyExists' | 'RuleCreationFailed' | 'RuleUpdateFailed'
+export type RuleError = 'InvalidRulePattern' | 'RuleAlreadyExists' | 'RuleLimitReached' | 'RuleCreationFailed' | 'RuleUpdateFailed'
 
 export type LogInError = 'InvalidCredentials' | 'LogInFailed'
 
@@ -177,12 +177,19 @@ export const correctionErrorMessages: Record<CorrectionError, string> = {
 export const ruleErrorMessages: Record<RuleError, string> = {
   InvalidRulePattern: 'El patrón no es válido: necesita una letra o un número, como mucho 100 caracteres y un «*» en cada extremo',
   RuleAlreadyExists: 'Ya existe una regla con ese patrón y ese signo',
+  RuleLimitReached: 'Has alcanzado el máximo de reglas',
   RuleCreationFailed: 'No se pudo crear la regla',
   RuleUpdateFailed: 'No se pudo cambiar la categoría de la regla',
 }
 
+// 100 % means no misses and 0 % no hits, so rounding never reaches them.
+function hitsPercentage(hits: number, total: number) {
+  const rounded = Math.round((hits / total) * 100)
+  return hits === 0 || hits === total ? rounded : Math.min(Math.max(rounded, 1), 99)
+}
+
 export function describeHits(hits: number, total: number) {
-  return `${Math.round((hits / total) * 100)} % (${hits} de ${total})`
+  return `${hitsPercentage(hits, total)} % (${hits} de ${total})`
 }
 
 export function describeAccuracy(hits: number, total: number) {
@@ -192,3 +199,5 @@ export function describeAccuracy(hits: number, total: number) {
 export function describeTotal(total: number): string {
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
 }
+
+export const logOutFailedMessage = 'No se pudo cerrar la sesión'

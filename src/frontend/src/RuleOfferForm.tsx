@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { useRef, useState } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ErrorMessage } from './Message'
@@ -31,25 +31,42 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
   const [pattern, setPattern] = useState(() => suggestPattern(offer.description))
   const [ruleError, setRuleError] = useState<RuleError | null>(null)
   const [existing, setExisting] = useState<Rule | null>(null)
+  const [sending, setSending] = useState(false)
+  // The offer takes the focus when it opens, and gives it back to whoever had it: the corrected selector.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  function close() {
+    // A replaced offer that closes late must not move the focus.
+    if (formRef.current) opener?.focus()
+    onClose()
+  }
+
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && !sending) close()
+  }
 
   async function handleReplace(rule: Rule) {
     setRuleError(null)
+    setSending(true)
     try {
       const response = await fetch(`/api/rules/${rule.id}/category`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: offer.category }),
       })
-      if (response.ok) onClose()
-      else setRuleError('RuleUpdateFailed')
+      if (response.ok) close()
+      else setRuleError((await response.json())?.error === 'RuleLimitReached' ? 'RuleLimitReached' : 'RuleUpdateFailed')
     } catch {
       setRuleError('RuleUpdateFailed')
     }
+    setSending(false)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setRuleError(null)
+    setSending(true)
     let response: Response
     let result
     try {
@@ -61,30 +78,37 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       if (!response.ok) result = await response.json()
     } catch {
       setRuleError('RuleCreationFailed')
+      setSending(false)
       return
     }
+    setSending(false)
 
-    if (response.ok) onClose()
+    if (response.ok) close()
     else if (result?.error === 'RuleAlreadyExists' && isRule(result.rule) && result.rule.category !== offer.category)
       setExisting(result.rule)
     else setRuleError(Object.hasOwn(ruleErrorMessages, result?.error) ? result.error : 'RuleCreationFailed')
   }
 
   const patternError = ruleError === 'InvalidRulePattern' || ruleError === 'RuleAlreadyExists' ? ruleError : null
-  const generalError = ruleError === 'RuleCreationFailed' || ruleError === 'RuleUpdateFailed' ? ruleError : null
+  // Every error that is not about the pattern belongs to the whole form.
+  const generalError =
+    ruleError === 'RuleLimitReached' || ruleError === 'RuleCreationFailed' || ruleError === 'RuleUpdateFailed' ? ruleError : null
 
   if (existing)
     return (
-      <form aria-label="Crear regla" noValidate className="flex flex-col gap-3">
+      <form ref={formRef} aria-label="Crear regla" onKeyDown={handleKeyDown} noValidate className="flex flex-col gap-3">
         <p>
           Ya existe una regla con ese patrón y ese signo, categorizada como «{categoryNames[existing.category]}». ¿Reemplazar
           su categoría por «{categoryNames[offer.category]}»?
         </p>
         {generalError && <ErrorMessage role="alert">{ruleErrorMessages[generalError]}</ErrorMessage>}
         <div className="flex gap-2">
-          <Button onClick={() => handleReplace(existing)}>Reemplazar</Button>
+          <Button autoFocus onClick={() => handleReplace(existing)} disabled={sending}>
+            Reemplazar
+          </Button>
           <Button
             variant="outline"
+            disabled={sending}
             onClick={() => {
               setExisting(null)
               setRuleError(null)
@@ -97,7 +121,14 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
     )
 
   return (
-    <form aria-label="Crear regla" onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
+    <form
+      ref={formRef}
+      aria-label="Crear regla"
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      noValidate
+      className="flex flex-col gap-3"
+    >
       <p>
         ¿Categorizar como «{categoryNames[offer.category]}» los movimientos de tipo «{ruleSignNames[offer.sign]}» que
         coincidan con este patrón?
@@ -105,6 +136,7 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       <label className="flex max-w-md flex-col gap-1 text-sm font-medium">
         Patrón
         <Input
+          autoFocus
           value={pattern}
           onChange={(event) => setPattern(event.target.value)}
           aria-invalid={patternError !== null}
@@ -114,8 +146,10 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       {patternError && <ErrorMessage id="pattern-error">{ruleErrorMessages[patternError]}</ErrorMessage>}
       {generalError && <ErrorMessage role="alert">{ruleErrorMessages[generalError]}</ErrorMessage>}
       <div className="flex gap-2">
-        <Button type="submit">Crear regla</Button>
-        <Button variant="outline" onClick={onClose}>
+        <Button type="submit" disabled={sending}>
+          Crear regla
+        </Button>
+        <Button variant="outline" onClick={close} disabled={sending}>
           Ahora no
         </Button>
       </div>

@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMovement } from './format'
-import { applyRulesErrorMessages, bankNames, categoryNames, codesByName, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule, describeTotal } from './messages'
+import { applyRulesErrorMessages, bankNames, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule, describeTotal } from './messages'
 import type { ApplyRulesError, Bank, Category, CorrectionError, Rule } from './messages'
+import CategorySelect from './CategorySelect'
 import ImportDialog from './ImportDialog'
 import { ErrorMessage, SuccessMessage } from './Message'
 import RuleOfferForm from './RuleOfferForm'
@@ -59,10 +60,21 @@ async function fetchAccuracy(): Promise<Accuracy | null> {
   return toAccuracy(response.ok ? await response.json() : null)
 }
 
+// Only a drawing of the figure written next to it, so it is hidden from screen readers.
+function HitsBar({ hits, total, className = 'h-2' }: Hits & { className?: string }) {
+  return (
+    <div aria-hidden="true" className={`overflow-hidden rounded-full bg-muted ${className}`}>
+      <div className="h-full rounded-full bg-tint" style={{ width: `${(hits / total) * 100}%` }} />
+    </div>
+  )
+}
+
 function BankAccuracyTable({ banks }: { banks: NonNullable<Accuracy['byBank']> }) {
   return (
     <Table>
-      <TableCaption className="mt-0 mb-2 [caption-side:top] text-left">Por banco</TableCaption>
+      <TableCaption className="mt-0 mb-2 [caption-side:top] text-left text-base font-semibold text-foreground">
+        Por banco
+      </TableCaption>
       <TableHeader>
         <TableRow>
           <TableHead>Banco</TableHead>
@@ -74,8 +86,11 @@ function BankAccuracyTable({ banks }: { banks: NonNullable<Accuracy['byBank']> }
           .sort((a, b) => compareByName(bankNames)(a.bank, b.bank))
           .map((group) => (
             <TableRow key={group.bank}>
-              <TableCell>{bankNames[group.bank]}</TableCell>
-              <TableCell className="text-right tabular-nums">{describeHits(group.hits, group.total)}</TableCell>
+              <TableCell className="font-medium">{bankNames[group.bank]}</TableCell>
+              <TableCell className="w-3/5 text-right tabular-nums">
+                {describeHits(group.hits, group.total)}
+                <HitsBar hits={group.hits} total={group.total} className="mt-1.5 h-1.5" />
+              </TableCell>
             </TableRow>
           ))}
       </TableBody>
@@ -96,28 +111,30 @@ function TransactionsPage() {
 
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
 
-  const imported = useRef(false)
+  // One action at a time: a correction, an import or an application of the rules, until what it changed is on screen.
+  // So no answer can arrive after the one of a later action.
+  const [busy, setBusy] = useState(false)
+
+  // Set once an action changes what is stored: the answers of the page load are then out of date.
+  const changed = useRef(false)
 
   useEffect(() => {
     fetchStoredTransactions()
       .then((stored) => {
         if (stored === null) navigate('/login', { replace: true })
-        else if (!imported.current) setTransactions(stored)
+        else if (!changed.current) setTransactions(stored)
       })
       .catch(() => {})
     fetchAccuracy()
       .then((stored) => {
-        if (!imported.current) setAccuracy(stored)
+        if (!changed.current) setAccuracy(stored)
       })
       .catch(() => {})
   }, [navigate])
 
-  // Counts the actions that replace the list: the answers to an older one are dropped.
-  const listVersion = useRef(0)
-
   function handleImportStart() {
-    imported.current = true
-    listVersion.current++
+    changed.current = true
+    setBusy(true)
     setApplied(null)
     setMarks(noMarks)
     setApplyError(null)
@@ -126,17 +143,19 @@ function TransactionsPage() {
   }
 
   // No upload answer knows about all the files, so the list and the accuracy are asked for when the import ends.
-  function handleImportEnd(addedIds: number[]) {
-    const version = listVersion.current
-    reloadTransactions(version, { label: 'Nueva', ids: addedIds })
-    fetchAccuracy()
-      .catch(() => null)
-      .then((stored) => {
-        if (version === listVersion.current) setAccuracy(stored)
-      })
+  async function handleImportEnd(addedIds: number[]) {
+    await Promise.all([
+      reloadTransactions({ label: 'Nueva', ids: addedIds }),
+      fetchAccuracy()
+        .catch(() => null)
+        .then(setAccuracy),
+    ])
+    setBusy(false)
   }
 
   async function handleCategoryChange(id: number, category: Category) {
+    if (busy) return
+    setBusy(true)
     setApplied(null)
     setMarks((current) => ({ ...current, ids: current.ids.filter((markedId) => markedId !== id) }))
     setApplyError(null)
@@ -151,6 +170,7 @@ function TransactionsPage() {
       const result = await response.json()
       const updated: Transaction = result?.transaction
       if (!response.ok || updated?.id !== id) throw new Error('The correction was not saved')
+      changed.current = true
       setTransactions((current) => current && current.map((t) => (t.id === id ? updated : t)))
       setAccuracy(toAccuracy(result.accuracy))
       setOffer(
@@ -166,10 +186,16 @@ function TransactionsPage() {
     } catch {
       setCorrectionError('CorrectionFailed')
     }
+    setBusy(false)
   }
 
   async function handleApplyRules() {
-    const version = ++listVersion.current
+    setBusy(true)
+    await applyRules()
+    setBusy(false)
+  }
+
+  async function applyRules() {
     setApplied(null)
     setMarks(noMarks)
     setApplyError(null)
@@ -177,30 +203,29 @@ function TransactionsPage() {
     try {
       const response = await fetch('/api/transactions/apply-rules', { method: 'POST' })
       const result = await response.json()
-      if (version !== listVersion.current) return
       if (!response.ok || !Number.isInteger(result?.changed)) throw new Error('The rules were not applied')
+      changed.current = true
       setApplied(result.changed)
       changedIds = Array.isArray(result.changedIds) ? result.changedIds : []
       setAccuracy(toAccuracy(result.accuracy))
     } catch {
-      if (version === listVersion.current) setApplyError('ApplyRulesFailed')
+      setApplyError('ApplyRulesFailed')
       return
     }
-    await reloadTransactions(version, { label: 'Actualizada', ids: changedIds })
+    await reloadTransactions({ label: 'Actualizada', ids: changedIds })
   }
 
   // The rows are marked together with the list that shows their new category.
-  async function reloadTransactions(version: number, reloadedMarks: Marks) {
+  async function reloadTransactions(reloadedMarks: Marks) {
     try {
       const stored = await fetchStoredTransactions()
-      if (version !== listVersion.current) return
       if (stored === null) navigate('/login', { replace: true })
       else {
         setTransactions(stored)
         setMarks(reloadedMarks)
       }
     } catch {
-      if (version === listVersion.current) setApplyError('ReloadFailed')
+      setApplyError('ReloadFailed')
     }
   }
 
@@ -211,29 +236,47 @@ function TransactionsPage() {
         <h1 className="text-2xl font-semibold">Movimientos</h1>
         {transactions && <p className="text-sm text-muted-foreground">{describeTotal(transactions.length)}</p>}
       </div>
-      <div className="flex items-center gap-3">
-        <ImportDialog onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
-        <Button size="lg" onClick={handleApplyRules}>
-          Aplicar reglas
-        </Button>
-      </div>
-      {applied !== null && <SuccessMessage role="status">{describeAppliedRules(applied)}</SuccessMessage>}
-      {applyError && <ErrorMessage role="alert">{applyRulesErrorMessages[applyError]}</ErrorMessage>}
       {/* Floating: the answer to a correction is in view from any row, without blocking the page. */}
       {(correctionError || offer) && (
         <div className="fixed right-6 bottom-6 z-10 w-96 rounded-xl border border-tint bg-card p-4 shadow-2xl">
           {correctionError && <ErrorMessage role="alert">{correctionErrorMessages[correctionError]}</ErrorMessage>}
-          {offer && <RuleOfferForm key={`${offer.id}-${offer.category}`} offer={offer} onClose={() => setOffer(null)} />}
+          {offer && (
+            // A late answer of a replaced offer must not close the current one.
+            <RuleOfferForm
+              key={`${offer.id}-${offer.category}`}
+              offer={offer}
+              onClose={() => setOffer((current) => (current === offer ? null : current))}
+            />
+          )}
         </div>
       )}
       {accuracy && accuracy.total > 0 && (
-        <Card className="w-full max-w-md">
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-base font-medium">{describeAccuracy(accuracy.hits, accuracy.total)}</p>
-            {Array.isArray(accuracy.byBank) && <BankAccuracyTable banks={accuracy.byBank} />}
-          </CardContent>
-        </Card>
+        // The total first and, apart from it, its detail by bank. On narrow windows they stack.
+        <div className="flex flex-wrap items-stretch gap-4">
+          <Card className="w-full max-w-md justify-center border-t-4 border-t-tint">
+            <CardContent className="flex flex-col gap-4">
+              <p className="text-xl font-semibold">{describeAccuracy(accuracy.hits, accuracy.total)}</p>
+              <HitsBar hits={accuracy.hits} total={accuracy.total} className="h-3" />
+            </CardContent>
+          </Card>
+          {Array.isArray(accuracy.byBank) && (
+            <Card className="w-full max-w-md">
+              <CardContent>
+                <BankAccuracyTable banks={accuracy.byBank} />
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
+      {/* Below the accuracy and stuck to the top: the actions and their result stay in view while scrolling the table. */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-background py-3">
+        <ImportDialog disabled={busy} onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
+        <Button size="lg" onClick={handleApplyRules} disabled={busy}>
+          Aplicar reglas
+        </Button>
+        {applied !== null && <SuccessMessage role="status">{describeAppliedRules(applied)}</SuccessMessage>}
+        {applyError && <ErrorMessage role="alert">{applyRulesErrorMessages[applyError]}</ErrorMessage>}
+      </div>
       {transactions && transactions.length > 0 && (
         <Card className="overflow-visible py-0">
           <Table>
@@ -257,16 +300,12 @@ function TransactionsPage() {
                   </TableCell>
                   <TableCell>{bankNames[t.bank]}</TableCell>
                   <TableCell>
-                    <select aria-label={`Categoría de ${t.description}`} value={t.category}
-                      onChange={(event) => handleCategoryChange(t.id, event.target.value as Category)}
-                      className="h-8 w-44 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                    >
-                      {codesByName(categoryNames).map((category) => (
-                        <option key={category} value={category}>
-                          {categoryNames[category]}
-                        </option>
-                      ))}
-                    </select>
+                    <CategorySelect
+                      label={`Categoría de ${t.description}`}
+                      category={t.category}
+                      busy={busy}
+                      onSelect={(category) => handleCategoryChange(t.id, category)}
+                    />
                     {marks.ids.includes(t.id) && (
                       // Words besides the tint of the row: color alone does not reach everybody.
                       <span className="ml-2 rounded-full border border-tint px-2 py-0.5 text-xs text-tint">{marks.label}</span>

@@ -35,4 +35,12 @@ public class RuleTests
         Assert.False(Rule.CanAssign(Category.Uncategorized));
         Assert.True(Rule.CanAssign(Category.Groceries));
     }
+
+    [Fact]
+    public void NextUserPriority_RangeUsedUp_Throws()
+    {
+        var rules = new[] { new Rule("finca", Category.Home, AmountSign.Expense, 1000) };
+
+        Assert.Throws<RuleLimitReachedException>(() => Rule.NextUserPriority(rules));
+    }
 }

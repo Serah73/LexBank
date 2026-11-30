@@ -70,15 +70,15 @@ function RulesPage() {
 
   useEffect(() => {
     fetch('/api/rules')
-      .then((response) => {
-        if (response.status === 401) return null
+      .then(async (response) => {
+        if (response.status === 401) {
+          navigate('/login', { replace: true })
+          return
+        }
         if (!response.ok) throw new Error('The rules were not loaded')
-        return response.json()
-      })
-      .then((listed) => {
-        if (listed === null) navigate('/login', { replace: true })
-        else if (Array.isArray(listed)) setRules(listed)
-        else throw new Error('The rules are not a list')
+        const listed = await response.json()
+        if (!Array.isArray(listed)) throw new Error('The rules are not a list')
+        setRules(listed)
       })
       .catch(() => setError('RulesLoadFailed'))
   }, [navigate])

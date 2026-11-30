@@ -1,6 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LexBank.Application;
+using LexBank.Domain;
+using LexBank.Infrastructure;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LexBank.Api.Tests;
 
@@ -322,6 +328,104 @@ public class RulesEndpointTests : IAsyncLifetime
         var again = await _client.PostAsJsonAsync("/api/rules", new { pattern = "finca", category = "Health", sign = "Expense" });
         using var againBody = JsonDocument.Parse(await again.Content.ReadAsStringAsync());
         Assert.Equal("Restaurants", againBody.RootElement.GetProperty("rule").GetProperty("category").GetString());
+    }
+
+    // A client of the same user whose first two reads of the rules happen before either request saves.
+    private async Task<HttpClient> ClientWithSimultaneousReadsAsync()
+    {
+        var barrier = new ReadBarrier();
+        var client = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IRuleRepository>();
+                services.AddScoped<EfRuleRepository>();
+                services.AddScoped<IRuleRepository>(provider =>
+                    new SimultaneousReadsRuleRepository(provider.GetRequiredService<EfRuleRepository>(), barrier));
+            })).CreateClient();
+        await client.LogInAsync();
+        return client;
+    }
+
+    private static Task<HttpResponseMessage> PostRuleAsync(HttpClient client, string pattern) =>
+        client.PostAsJsonAsync("/api/rules", new { pattern, category = "Restaurants", sign = "Expense" });
+
+    [Fact]
+    public async Task CreateRule_SameRuleTwiceAtTheSameTime_StoresItOnce()
+    {
+        using var client = await ClientWithSimultaneousReadsAsync();
+
+        var responses = await Task.WhenAll(PostRuleAsync(client, "finca"), PostRuleAsync(client, "finca"));
+
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], responses.Select(r => r.StatusCode).Order());
+        Assert.Single(await ListedRulesAsync(_client), r => r.Pattern == "finca");
+    }
+
+    [Fact]
+    public async Task CreateRule_TwoRulesAtTheSameTime_GetDifferentPriorities()
+    {
+        using var client = await ClientWithSimultaneousReadsAsync();
+
+        var responses = await Task.WhenAll(PostRuleAsync(client, "finca"), PostRuleAsync(client, "granja"));
+
+        var priorities = new List<int>();
+        foreach (var response in responses)
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            priorities.Add(body.RootElement.GetProperty("priority").GetInt32());
+        }
+        Assert.Equal([1998, 1999], priorities.Order());
+    }
+
+    [Fact]
+    public async Task ChangeRuleCategory_SamePredefinedRuleTwiceAtTheSameTime_AnswersBothAndKeepsOneCopy()
+    {
+        var id = await PredefinedRuleIdAsync(_client);
+        using var client = await ClientWithSimultaneousReadsAsync();
+        Task<HttpResponseMessage> Replace() => client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        var responses = await Task.WhenAll(Replace(), Replace());
+
+        // The second one no longer finds the rule: it is disabled for the user.
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.NotFound], responses.Select(r => r.StatusCode).Order());
+        Assert.Equal(["Health"], await MercadonaCategoriesAsync(_client));
+    }
+
+    // A rule with the last user priority leaves no room for a newer one.
+    private async Task UseUpTheUserPrioritiesAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IRuleRepository>()
+            .AddAsync("ana@example.com", new Rule("ultima", Category.Home, AmountSign.Expense, 1000));
+    }
+
+    private static async Task AssertRuleLimitReachedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("RuleLimitReached", body.RootElement.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task CreateRule_NoPriorityLeft_ReturnsRuleLimitReached()
+    {
+        await UseUpTheUserPrioritiesAsync();
+
+        var response = await PostRuleAsync(_client, "finca");
+
+        await AssertRuleLimitReachedAsync(response);
+        Assert.DoesNotContain(await ListedRulesAsync(_client), r => r.Pattern == "finca");
+    }
+
+    [Fact]
+    public async Task ChangeRuleCategory_PredefinedRuleWithNoPriorityLeft_ReturnsRuleLimitReached()
+    {
+        var id = await PredefinedRuleIdAsync(_client);
+        await UseUpTheUserPrioritiesAsync();
+
+        var response = await _client.PutAsJsonAsync($"/api/rules/{id}/category", new { category = "Health" });
+
+        await AssertRuleLimitReachedAsync(response);
+        Assert.Equal(["Groceries"], await MercadonaCategoriesAsync(_client));
     }
 
     [Fact]

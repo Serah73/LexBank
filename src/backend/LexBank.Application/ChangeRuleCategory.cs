@@ -8,6 +8,11 @@ public class ChangeRuleCategory(IRuleRepository repository)
     {
         if (!Rule.CanAssign(category)) throw new InvalidRuleCategoryException();
 
+        return await UserLock.Rules.RunAsync(email, () => ChangeAsync(email, id, category));
+    }
+
+    private async Task<Rule> ChangeAsync(string email, int id, Category category)
+    {
         var rule = await repository.GetAsync(email, id);
         // Only an actual change of the rule gives the user a copy of a predefined one.
         if (rule.Category == category) return rule;

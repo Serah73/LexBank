@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { ErrorMessage } from './Message'
+import { logOutFailedMessage } from './messages'
 
 // The router adds aria-current="page" to the link of the current section.
 const linkClassName =
@@ -8,9 +11,18 @@ const linkClassName =
 function Layout() {
   const navigate = useNavigate()
 
+  const [logOutFailed, setLogOutFailed] = useState(false)
+
+  // The session stays open until the API confirms it has ended, so the user must not be told otherwise.
   async function handleLogOut() {
-    await fetch('/api/session', { method: 'DELETE' })
-    navigate('/login')
+    setLogOutFailed(false)
+    try {
+      const response = await fetch('/api/session', { method: 'DELETE' })
+      if (response.ok) navigate('/login')
+      else setLogOutFailed(true)
+    } catch {
+      setLogOutFailed(true)
+    }
   }
 
   return (
@@ -36,6 +48,7 @@ function Layout() {
           <Button variant="ghost" size="lg" className="mt-auto justify-start px-3" onClick={handleLogOut}>
             Cerrar sesión
           </Button>
+          {logOutFailed && <ErrorMessage role="alert">{logOutFailedMessage}</ErrorMessage>}
         </nav>
       </aside>
       <div className="min-w-0 flex-1 p-8">
