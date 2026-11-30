@@ -80,7 +80,7 @@ it('goes to the summary page with the link of the layout', async () => {
 
 it('lands on the log-in page when opening the summary without a session', async () => {
   window.history.pushState({}, '', '/summary')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 

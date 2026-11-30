@@ -54,7 +54,7 @@ async function submitSignUp(email: string, password: string) {
 }
 
 it('shows the log-in form when there is no session', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -65,7 +65,7 @@ it('shows the log-in form when there is no session', async () => {
 
 it('lands on the log-in page when opening a page without a session', async () => {
   window.history.pushState({}, '', '/transactions')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -75,7 +75,7 @@ it('lands on the log-in page when opening a page without a session', async () =>
 
 it('shows only the log-in form with a link to create an account', async () => {
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -87,7 +87,7 @@ it('shows only the log-in form with a link to create an account', async () => {
 it('prefills the log-in form with the development account in development', async () => {
   vi.stubEnv('MODE', 'development')
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -99,7 +99,7 @@ it('prefills the log-in form with the development account in development', async
 it('leaves the log-in form empty outside development', async () => {
   vi.stubEnv('MODE', 'production')
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
 
@@ -110,7 +110,7 @@ it('leaves the log-in form empty outside development', async () => {
 
 it('opens the sign-up page from the log-in page', async () => {
   window.history.pushState({}, '', '/login')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
   render(<App />)
 
   fireEvent.click(await screen.findByRole('link', { name: 'Crear cuenta' }))
@@ -122,7 +122,7 @@ it('opens the sign-up page from the log-in page', async () => {
 
 it('goes back to the log-in page from the sign-up page', async () => {
   window.history.pushState({}, '', '/signup')
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
   render(<App />)
 
   fireEvent.click(await screen.findByRole('link', { name: 'Iniciar sesión' }))
