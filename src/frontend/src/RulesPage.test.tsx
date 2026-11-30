@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -124,14 +124,14 @@ it('goes between the transactions and the rules pages with the links of the layo
       Promise.resolve(Response.json(url === '/api/rules' ? [{ pattern: 'finca', sign: 'Expense', category: 'Restaurants' }] : [])),
     ),
   )
-  const { container } = render(<App />)
+  render(<App />)
 
   fireEvent.click(await screen.findByRole('link', { name: 'Reglas' }))
 
   await screen.findByRole('table')
   expect(window.location.pathname).toBe('/rules')
   fireEvent.click(screen.getByRole('link', { name: 'Movimientos' }))
-  await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull())
+  expect(await screen.findByRole('button', { name: 'Importar' })).toBeTruthy()
   expect(window.location.pathname).toBe('/transactions')
 })
 

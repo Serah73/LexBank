@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { trackedFailure, trackedResponse } from './trackedAnswers'
@@ -10,11 +10,9 @@ afterEach(() => {
   window.history.pushState({}, '', '/')
 })
 
-function uploadFile(container: HTMLElement) {
-  const input = container.querySelector('input[type="file"]') as HTMLInputElement
-  const file = new File(['content'], 'movimientos.xlsx')
-  fireEvent.change(input, { target: { files: [file] } })
-  return input
+// Imports one file and closes the window, which hides the page while it is open.
+async function uploadFile() {
+  await closeImportWindow(await importFiles('movimientos.xlsx'))
 }
 
 // Text of each cell; a cell with a selector shows the label of the selected option.
@@ -22,15 +20,6 @@ function cellTexts() {
   return screen
     .getAllByRole('cell')
     .map((c) => c.querySelector('select')?.selectedOptions[0].textContent ?? c.textContent)
-}
-
-function stubApi(upload: () => Promise<Response>, stored: unknown[] = []) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((_url: string, init?: RequestInit) =>
-      init?.method === 'POST' ? upload() : Promise.resolve(Response.json(stored)),
-    ),
-  )
 }
 
 // Answers each request of the page load with its own response: a body can only be read once.
@@ -67,10 +56,10 @@ async function submitSignUp(email: string, password: string) {
 it('shows the log-in form when there is no session', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
 
-  const { container } = render(<App />)
+  render(<App />)
 
   await screen.findByRole('form', { name: 'Iniciar sesión' })
-  expect(container.querySelector('input[type="file"]')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Importar' })).toBeNull()
   expect(window.location.pathname).toBe('/login')
 })
 
@@ -144,14 +133,12 @@ it('goes back to the log-in page from the sign-up page', async () => {
 })
 
 it('shows the importer and the stored transactions when there is a session', async () => {
-  stubApi(() => Promise.reject(new Error('no upload expected')), [
-    { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 },
-  ])
+  stubStored([{ date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 }])
 
-  const { container } = render(<App />)
+  render(<App />)
 
   await screen.findByRole('table')
-  expect(container.querySelector('input[type="file"]')).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Importar' })).toBeTruthy()
   expect(screen.queryByRole('form', { name: 'Iniciar sesión' })).toBeNull()
   expect(screen.queryByRole('form', { name: 'Crear cuenta' })).toBeNull()
 })
@@ -170,7 +157,7 @@ it('shows the importer after logging in', async () => {
     )
   })
   vi.stubGlobal('fetch', fetchMock)
-  const { container } = render(<App />)
+  render(<App />)
   const form = within(await screen.findByRole('form', { name: 'Iniciar sesión' }))
 
   fireEvent.change(form.getByLabelText('Correo electrónico'), { target: { value: 'ana@example.com' } })
@@ -178,7 +165,7 @@ it('shows the importer after logging in', async () => {
   fireEvent.click(form.getByRole('button', { name: 'Iniciar sesión' }))
 
   await screen.findByRole('table')
-  expect(container.querySelector('input[type="file"]')).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Importar' })).toBeTruthy()
   expect(screen.queryByRole('form', { name: 'Iniciar sesión' })).toBeNull()
   expect(window.location.pathname).toBe('/transactions')
   const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/session')!
@@ -244,14 +231,14 @@ it('shows the log-in form after logging out', async () => {
       : Promise.resolve(Response.json([{ date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 }])),
   )
   vi.stubGlobal('fetch', fetchMock)
-  const { container } = render(<App />)
+  render(<App />)
   await screen.findByRole('table')
 
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
   await screen.findByRole('form', { name: 'Iniciar sesión' })
   expect(screen.queryByRole('table')).toBeNull()
-  expect(container.querySelector('input[type="file"]')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Importar' })).toBeNull()
   expect(window.location.pathname).toBe('/login')
   const [url] = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!
   expect(url).toBe('/api/session')
@@ -399,71 +386,23 @@ it('sends only one request while a sign-up is in progress and enables the button
   expect(button.disabled).toBe(false)
 })
 
-it('shows a generic error when the response is not JSON', async () => {
-  stubApi(() => Promise.resolve(new Response('<html lang="en">Internal Server Error</html>', { status: 500 })))
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe('No se pudo procesar el fichero')
-})
-
 it('clears the file input after reading so the same file can be picked again', async () => {
-  stubApi(() => Promise.resolve(Response.json({ transactions: [], failedRows: [] })))
-  const { container } = render(<App />)
-  const input = container.querySelector('input[type="file"]') as HTMLInputElement
+  stubImport()
+  render(<App />)
+  await openImportWindow()
+  const input = screen.getByLabelText('Ficheros de extracto') as HTMLInputElement
   Object.defineProperty(input, 'value', { writable: true, value: 'movimientos.xlsx' })
 
-  uploadFile(container)
+  chooseFiles('movimientos.xlsx')
 
   await waitFor(() => expect(input.value).toBe(''))
 })
 
-it('shows a generic error when an error response has an unknown error code', async () => {
-  stubApi(() => Promise.resolve(Response.json({ title: 'Bad Request', status: 400 }, { status: 400 })))
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe('No se pudo procesar el fichero')
-})
-
-it('shows a generic error when a successful response has an unexpected shape', async () => {
-  stubApi(() => Promise.resolve(Response.json({})))
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe('No se pudo procesar el fichero')
-})
-
-it('shows a generic error when the request fails because the server is unreachable', async () => {
-  stubApi(() => Promise.reject(new TypeError('Failed to fetch')))
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe('No se pudo procesar el fichero')
-})
-
 it('shows the transactions table without the balance', async () => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [
-          { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 },
-        ],
-        failedRows: [],
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
+  stubStored([
+    { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 },
+  ])
+  render(<App />)
 
   await screen.findByRole('table')
   const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
@@ -471,20 +410,11 @@ it('shows the transactions table without the balance', async () => {
 })
 
 it('shows the bank name of each transaction in the table', async () => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [
-          { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia' },
-          { date: '2025-01-09', description: 'CAFE', amount: -2, balance: 998, bank: 'Revolut' },
-        ],
-        failedRows: [],
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
+  stubStored([
+    { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia' },
+    { date: '2025-01-09', description: 'CAFE', amount: -2, balance: 998, bank: 'Revolut' },
+  ])
+  render(<App />)
 
   await screen.findByRole('table')
   expect(screen.getByRole('columnheader', { name: 'Banco' })).toBeTruthy()
@@ -493,20 +423,11 @@ it('shows the bank name of each transaction in the table', async () => {
 })
 
 it('shows the Spanish name of the category of each transaction in the table', async () => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [
-          { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Groceries' },
-          { date: '2025-01-09', description: 'A EUR Cuenta Remunerada', amount: -910, balance: 90, bank: 'Revolut', category: 'Savings' },
-        ],
-        failedRows: [],
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
+  stubStored([
+    { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Groceries' },
+    { date: '2025-01-09', description: 'A EUR Cuenta Remunerada', amount: -910, balance: 90, bank: 'Revolut', category: 'Savings' },
+  ])
+  render(<App />)
 
   await screen.findByRole('table')
   expect(screen.getByRole('columnheader', { name: 'Categoría' })).toBeTruthy()
@@ -522,27 +443,18 @@ it.each([
   ['an income', 'bizum', 'Income', 'Ingreso con la palabra «bizum»'],
   ['any amount', 'traspaso', 'Any', 'Movimiento con la palabra «traspaso»'],
 ])('shows a Spanish description of the rule of each transaction (%s)', async (_case, pattern, sign, description) => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [
-          {
-            date: '2025-01-10',
-            description: 'COMPRA',
-            amount: -23.45,
-            balance: 1000,
-            bank: 'Ruralvia',
-            category: 'Groceries',
-            rule: { pattern, category: 'Groceries', sign, priority: 6 },
-          },
-        ],
-        failedRows: [],
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
+  stubStored([
+    {
+      date: '2025-01-10',
+      description: 'COMPRA',
+      amount: -23.45,
+      balance: 1000,
+      bank: 'Ruralvia',
+      category: 'Groceries',
+      rule: { pattern, category: 'Groceries', sign, priority: 6 },
+    },
+  ])
+  render(<App />)
 
   await screen.findByRole('table')
   expect(screen.getByRole('columnheader', { name: 'Regla' })).toBeTruthy()
@@ -550,38 +462,20 @@ it.each([
 })
 
 it('shows "Sin categoría" for a transaction without category', async () => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [
-          { date: '2025-01-10', description: 'TJ-FAUCA', amount: -4.8, balance: 100, bank: 'Ruralvia', category: 'Uncategorized', rule: null },
-        ],
-        failedRows: [],
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
+  stubStored([
+    { date: '2025-01-10', description: 'TJ-FAUCA', amount: -4.8, balance: 100, bank: 'Ruralvia', category: 'Uncategorized', rule: null },
+  ])
+  render(<App />)
 
   await screen.findByRole('table')
   expect(screen.getByRole('cell', { name: 'Sin categoría' })).toBeTruthy()
 })
 
 it('leaves the rule cell empty for a transaction without rule', async () => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [
-          { date: '2025-01-10', description: 'TJ-FAUCA', amount: -4.8, balance: 100, bank: 'Ruralvia', category: 'Uncategorized', rule: null },
-        ],
-        failedRows: [],
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
+  stubStored([
+    { date: '2025-01-10', description: 'TJ-FAUCA', amount: -4.8, balance: 100, bank: 'Ruralvia', category: 'Uncategorized', rule: null },
+  ])
+  render(<App />)
 
   await screen.findByRole('table')
   const cells = cellTexts()
@@ -623,73 +517,44 @@ it('shows income with a plus sign so it does not rely on color', async () => {
   expect(cellTexts()[2]).toBe('+1500,00\u00a0€')
 })
 
-it('does not replace an uploaded statement with a late response to the initial load', async () => {
+// The list of the page load stays pending; the one read after importing answers with `reloaded`.
+function stubALateInitialLoad(reloaded: unknown[], upload: () => Response = () => uploadAnswer()) {
   let resolveStored!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => (resolveStored = resolve))
+  let lists = 0
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string, init?: RequestInit) =>
-      url === '/api/transactions/accuracy'
-        ? Promise.resolve(Response.json({ hits: 0, total: 0 }))
-        : init?.method === 'POST'
-        ? Promise.resolve(
-            Response.json({
-              transactions: [
-                { date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000, bank: 'Ruralvia', category: 'Uncategorized', rule: null },
-              ],
-              failedRows: [],
-            }),
-          )
-        : new Promise<Response>((resolve) => {
-            resolveStored = resolve
-          }),
-    ),
+    vi.fn((url: string) => {
+      if (url === '/api/statements') return Promise.resolve(upload())
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      return ++lists === 1 ? pending : Promise.resolve(Response.json(reloaded))
+    }),
   )
-  const { container } = render(<App />)
-  uploadFile(container)
-  await screen.findByRole('table')
+  return resolveStored
+}
 
-  const stored = trackedResponse([])
+it('does not replace the list read after an import with a late response to the initial load', async () => {
+  const resolveStored = stubALateInitialLoad([storedTransaction({ description: 'IMPORTADA' })])
+  render(<App />)
+  await uploadFile()
+  await screen.findByText('IMPORTADA')
+
+  const stored = trackedResponse([storedTransaction({ description: 'ANTERIOR' })])
   resolveStored(stored.response)
   await stored.processed()
 
-  expect(cellTexts()).toEqual([
-    '10/01/2025',
-    'COMPRA',
-    '-23,45\u00a0€',
-    'Ruralvía',
-    'Sin categoría',
-    '',
-  ])
-})
-
-it('tells the user the format is not supported when the file is not a known statement', async () => {
-  stubApi(() => Promise.resolve(Response.json({ error: 'UnsupportedStatement' }, { status: 400 })))
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  expect((await screen.findByRole('alert')).textContent).toBe('El formato del fichero no es compatible')
+  expect(screen.getByText('IMPORTADA')).toBeTruthy()
+  expect(screen.queryByText('ANTERIOR')).toBeNull()
 })
 
 it('does not show stored transactions from a late initial load after a rejected upload', async () => {
-  let resolveStored!: (response: Response) => void
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string, init?: RequestInit) =>
-      url === '/api/transactions/accuracy'
-        ? Promise.resolve(Response.json({ hits: 0, total: 0 }))
-        : init?.method === 'POST'
-        ? Promise.resolve(Response.json({ error: 'UnsupportedStatement' }, { status: 400 }))
-        : new Promise<Response>((resolve) => {
-            resolveStored = resolve
-          }),
-    ),
-  )
-  const { container } = render(<App />)
-  uploadFile(container)
-  await screen.findByRole('alert')
+  // The stored list is empty after the rejected upload; the late answer is the only one with a transaction.
+  const resolveStored = stubALateInitialLoad([], () => Response.json({ error: 'UnsupportedStatement' }, { status: 400 }))
+  render(<App />)
+  await uploadFile()
+  await screen.findByText('0 movimientos')
 
-  const stored = trackedResponse([{ date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 }])
+  const stored = trackedResponse([storedTransaction()])
   resolveStored(stored.response)
   await stored.processed()
 
@@ -705,10 +570,10 @@ it('keeps the page usable when the stored transactions cannot be loaded', async 
     ),
   )
 
-  const { container } = render(<App />)
+  render(<App />)
   await stored.processed()
 
-  expect(container.querySelector('input[type="file"]')).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Importar' })).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -725,85 +590,6 @@ it('does not show the table when there are no stored transactions', async () => 
   await stored.processed()
 
   expect(screen.queryByRole('table')).toBeNull()
-})
-
-it('replaces the stored transactions with the uploaded ones and lists the failed rows', async () => {
-  stubApi(
-    () =>
-      Promise.resolve(
-        Response.json({
-          transactions: [{ date: '2025-02-01', description: 'NOMINA', amount: 1500, balance: 2500 }],
-          failedRows: [{ rowNumber: 8, reason: 'InvalidDate' }],
-        }),
-      ),
-    [{ date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 }],
-  )
-  const { container } = render(<App />)
-  await screen.findByText('COMPRA')
-
-  uploadFile(container)
-
-  await screen.findByText('NOMINA')
-  expect(screen.queryByText('COMPRA')).toBeNull()
-  expect(screen.getByText('Fila 8: Fecha no válida')).not.toBeNull()
-})
-
-it('shows how many transactions were skipped when some were already imported', async () => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [{ date: '2025-02-01', description: 'NOMINA', amount: 1500, balance: 2500 }],
-        failedRows: [],
-        skippedTransactions: 2,
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  expect(await screen.findByText('Movimientos omitidos por estar ya importados: 2')).not.toBeNull()
-})
-
-it('does not show the skipped message when no transaction was skipped', async () => {
-  stubApi(() =>
-    Promise.resolve(
-      Response.json({
-        transactions: [{ date: '2025-02-01', description: 'NOMINA', amount: 1500, balance: 2500 }],
-        failedRows: [],
-        skippedTransactions: 0,
-      }),
-    ),
-  )
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  await screen.findByRole('table')
-  expect(screen.queryByText(/Movimientos omitidos/)).toBeNull()
-})
-
-it('clears the skipped message when a later upload fails', async () => {
-  let uploads = 0
-  stubApi(() =>
-    ++uploads === 1
-      ? Promise.resolve(
-          Response.json({
-            transactions: [{ date: '2025-02-01', description: 'NOMINA', amount: 1500, balance: 2500 }],
-            failedRows: [],
-            skippedTransactions: 2,
-          }),
-        )
-      : Promise.resolve(Response.json({ error: 'UnsupportedStatement' }, { status: 400 })),
-  )
-  const { container } = render(<App />)
-  uploadFile(container)
-  await screen.findByText('Movimientos omitidos por estar ya importados: 2')
-
-  uploadFile(container)
-
-  await screen.findByRole('alert')
-  expect(screen.queryByText(/Movimientos omitidos/)).toBeNull()
 })
 
 it('lists every category in the selector of each transaction, "Sin categoría" first and the rest alphabetically', async () => {
@@ -937,12 +723,11 @@ async function failACorrection(container: HTMLElement, others: (url: string, ini
 it('hides the saving error after a successful upload', async () => {
   const container = document.body.appendChild(document.createElement('div'))
   await failACorrection(container, () =>
-    Promise.resolve(Response.json({ transactions: [storedTransaction({ id: 9, description: 'NUEVA' })], failedRows: [] })),
+    Promise.resolve(uploadAnswer()),
   )
 
-  uploadFile(container)
+  await uploadFile()
 
-  await screen.findByRole('combobox', { name: 'Categoría de NUEVA' })
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -1110,11 +895,11 @@ it('closes the rule offer when a statement is uploaded', async () => {
       return Promise.resolve(Response.json([storedTransaction()]))
     }),
   )
-  const { container } = render(<App />)
+  render(<App />)
   await correctTo('Restaurants', 'COMPRA')
   await ruleForm()
 
-  uploadFile(container)
+  await uploadFile()
 
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull())
 })
@@ -1285,9 +1070,9 @@ it('removes only the mark of a row when its category is corrected', async () => 
 })
 
 it('removes the marks when a file is imported', async () => {
-  const { container } = await applyRulesChangingTheFirstRow()
+  await applyRulesChangingTheFirstRow()
 
-  uploadFile(container)
+  await uploadFile()
 
   await waitFor(() => expect(updatedRows()).toEqual([]))
 })
@@ -1317,6 +1102,7 @@ function renderWithALateAnswer(lateAnswer: 'the rules are applied' | 'the list i
   let release!: () => void
   const pending = new Promise<Response>((resolve) => (release = () => resolve(late.response)))
   const old = [storedTransaction({ id: 7, description: 'ANTERIOR' })]
+  let imported = false
   let applications = 0
   let lists = 0
   vi.stubGlobal(
@@ -1328,15 +1114,14 @@ function renderWithALateAnswer(lateAnswer: 'the rules are applied' | 'the list i
         return Promise.resolve(Response.json({ changed: 0, changedIds: [] }))
       }
       if (init?.method === 'POST') {
-        return Promise.resolve(
-          Response.json({ transactions: [storedTransaction({ id: 9, description: 'IMPORTADO' })], failedRows: [] }),
-        )
+        imported = true
+        return Promise.resolve(uploadAnswer({ addedIds: [9] }))
       }
       if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
       lists++
       // The first list is the one of the page load.
       if (lateAnswer === 'the list is reloaded' && lists === 2) return pending
-      return Promise.resolve(Response.json(old))
+      return Promise.resolve(Response.json(imported ? [storedTransaction({ id: 9, description: 'IMPORTADO' })] : old))
     }),
   )
   const view = render(<App />)
@@ -1353,11 +1138,11 @@ it.each(['the rules are applied', 'the list is reloaded'] as const)(
     const body = lateAnswer === 'the rules are applied'
       ? { changed: 1, changedIds: [7] }
       : [storedTransaction({ id: 7, description: 'ANTERIOR' })]
-    const { container, arrive, lists } = renderWithALateAnswer(lateAnswer, body)
+    const { arrive, lists } = renderWithALateAnswer(lateAnswer, body)
     await screen.findByText('ANTERIOR')
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
     if (lateAnswer === 'the list is reloaded') await waitFor(() => expect(lists()).toBe(2))
-    uploadFile(container)
+    await uploadFile()
     await screen.findByText('IMPORTADO')
 
     await arrive()
@@ -1427,9 +1212,9 @@ it('uses the singular when applying the rules changes one transaction', async ()
 })
 
 it('removes the applied rules message when a statement is uploaded', async () => {
-  const { container } = await applyRulesAndWaitForTheMessage()
+  await applyRulesAndWaitForTheMessage()
 
-  uploadFile(container)
+  await uploadFile()
 
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
 })
@@ -1494,9 +1279,9 @@ async function failToApplyRules() {
 }
 
 it('removes the apply rules error when a statement is uploaded', async () => {
-  const { container } = await failToApplyRules()
+  await failToApplyRules()
 
-  uploadFile(container)
+  await uploadFile()
 
   await waitFor(() => expect(screen.queryByText('No se pudieron aplicar las reglas')).toBeNull())
 })
@@ -1567,24 +1352,6 @@ it('updates the accuracy from the apply rules response without asking for it aga
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
 
   expect(await screen.findByText('Aciertos del motor: 100 % (1 de 1)')).toBeTruthy()
-  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transactions/accuracy')).toHaveLength(1)
-})
-
-it('updates the accuracy from the upload response', async () => {
-  const fetchMock = vi.fn((url: string) => {
-    if (url === '/api/statements') {
-      return Promise.resolve(
-        Response.json({ transactions: [storedTransaction()], failedRows: [], skippedTransactions: 0, accuracy: { hits: 1, total: 2 } }),
-      )
-    }
-    return Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 0 } : []))
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  const { container } = render(<App />)
-
-  uploadFile(container)
-
-  expect(await screen.findByText('Aciertos del motor: 50 % (1 de 2)')).toBeTruthy()
   expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transactions/accuracy')).toHaveLength(1)
 })
 
@@ -1664,4 +1431,343 @@ it('shows no breakdown when there are no transactions', async () => {
   await accuracy.processed()
 
   expect(screen.queryByRole('table')).toBeNull()
+})
+
+async function openImportWindow() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Importar' }))
+  return screen.findByRole('dialog', { name: 'Importar extractos' })
+}
+
+it('opens the import window with the focus inside when "Importar" is pressed', async () => {
+  stubStored([])
+  render(<App />)
+
+  const dialog = await openImportWindow()
+
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+})
+
+it('closes the import window with Esc and returns the focus to "Importar"', async () => {
+  stubStored([])
+  render(<App />)
+  const button = await screen.findByRole('button', { name: 'Importar' })
+  button.focus()
+  const dialog = await openImportWindow()
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(button))
+})
+
+function uploadAnswer(overrides: object = {}) {
+  return Response.json({ transactions: [], failedRows: [], skippedTransactions: 0, addedIds: [], ...overrides })
+}
+
+// Answers each upload by the name of its file; any other request reads the stored list or the accuracy.
+function stubImport(
+  upload: (fileName: string) => Promise<Response> = () => Promise.resolve(uploadAnswer()),
+  stored: () => unknown[] = () => [],
+  accuracy: () => object = () => ({ hits: 0, total: 0 }),
+) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/statements') return upload(((init!.body as FormData).get('file') as File).name)
+    return Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? accuracy() : stored()))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const statementFiles = (names: string[]) => names.map((name) => new File(['content'], name))
+
+function chooseFiles(...names: string[]) {
+  fireEvent.change(screen.getByLabelText('Ficheros de extracto'), { target: { files: statementFiles(names) } })
+}
+
+const pressImport = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Importar' }))
+
+async function importFiles(...names: string[]) {
+  const dialog = await openImportWindow()
+  chooseFiles(...names)
+  pressImport(dialog)
+  return dialog
+}
+
+const uploadedNames = (fetchMock: ReturnType<typeof stubImport>) =>
+  fetchMock.mock.calls
+    .filter(([url]) => url === '/api/statements')
+    .map(([, init]) => ((init!.body as FormData).get('file') as File).name)
+
+it('imports every file chosen in the import window', async () => {
+  const fetchMock = stubImport()
+  render(<App />)
+
+  await importFiles('enero.xlsx', 'febrero.csv')
+
+  await waitFor(() => expect(uploadedNames(fetchMock)).toEqual(['enero.xlsx', 'febrero.csv']))
+})
+
+it('imports every file dropped on the drop zone', async () => {
+  const fetchMock = stubImport()
+  render(<App />)
+  const dialog = await openImportWindow()
+
+  fireEvent.drop(screen.getByText('Arrastra aquí tus extractos'), {
+    dataTransfer: { files: statementFiles(['enero.xlsx', 'febrero.csv']) },
+  })
+  pressImport(dialog)
+
+  await waitFor(() => expect(uploadedNames(fetchMock)).toEqual(['enero.xlsx', 'febrero.csv']))
+})
+
+it('sends every file at the same time', async () => {
+  const fetchMock = stubImport(() => new Promise<Response>(() => {}))
+  render(<App />)
+
+  await importFiles('enero.xlsx', 'febrero.csv')
+
+  await waitFor(() => expect(uploadedNames(fetchMock)).toEqual(['enero.xlsx', 'febrero.csv']))
+})
+
+const fileResult = (name: string) => screen.findByRole('region', { name })
+
+it('shows for each file by name how many transactions were imported and skipped and its unreadable rows', async () => {
+  stubImport((name) =>
+    Promise.resolve(
+      name === 'enero.xlsx'
+        ? uploadAnswer({ addedIds: [1, 2], skippedTransactions: 1, failedRows: [{ rowNumber: 8, reason: 'InvalidDate' }] })
+        : uploadAnswer({ addedIds: [3], skippedTransactions: 4 }),
+    ),
+  )
+  render(<App />)
+
+  await importFiles('enero.xlsx', 'febrero.csv')
+
+  const january = within(await fileResult('enero.xlsx'))
+  expect(january.getByText('Importados: 2')).toBeTruthy()
+  expect(january.getByText('Omitidos por estar ya importados: 1')).toBeTruthy()
+  expect(january.getByText('Fila 8: Fecha no válida')).toBeTruthy()
+  const february = within(await fileResult('febrero.csv'))
+  expect(february.getByText('Importados: 1')).toBeTruthy()
+  expect(february.getByText('Omitidos por estar ya importados: 4')).toBeTruthy()
+  expect(february.queryByText(/Fila/)).toBeNull()
+})
+
+it.each([
+  ['the format is not supported', () => Promise.resolve(Response.json({ error: 'UnsupportedStatement' }, { status: 400 })), 'El formato del fichero no es compatible'],
+  ['the error code is unknown', () => Promise.resolve(Response.json({ title: 'Bad Request' }, { status: 400 })), 'No se pudo procesar el fichero'],
+  ['the response is not JSON', () => Promise.resolve(new Response('<html></html>', { status: 500 })), 'No se pudo procesar el fichero'],
+  ['the response has an unexpected shape', () => Promise.resolve(Response.json({})), 'No se pudo procesar el fichero'],
+  ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch')), 'No se pudo procesar el fichero'],
+])('shows why a file failed next to its name when %s, keeping the results of the other files', async (_case, failure, message) => {
+  stubImport((name) => (name === 'malo.xlsx' ? failure() : Promise.resolve(uploadAnswer({ addedIds: [1] }))))
+  render(<App />)
+
+  await importFiles('malo.xlsx', 'bueno.xlsx')
+
+  expect(within(await fileResult('malo.xlsx')).getByRole('alert').textContent).toBe(message)
+  expect(within(await fileResult('bueno.xlsx')).getByText('Importados: 1')).toBeTruthy()
+})
+
+it('shows that the import is in progress and cannot choose or drop files, nor close the window, until every file has answered', async () => {
+  const answers = new Map<string, () => void>()
+  const fetchMock = stubImport(
+    (name) => new Promise<Response>((resolve) => answers.set(name, () => resolve(uploadAnswer({ addedIds: [1] })))),
+  )
+  render(<App />)
+  const dialog = await importFiles('enero.xlsx', 'febrero.csv')
+  const picker = () => screen.getByLabelText('Ficheros de extracto') as HTMLInputElement
+  const close = () => within(dialog).getByRole('button', { name: 'Cerrar' }) as HTMLButtonElement
+  const dropZone = () => screen.getByText('Arrastra aquí tus extractos')
+  await waitFor(() => expect(answers.size).toBe(2))
+
+  await act(async () => answers.get('enero.xlsx')!())
+
+  expect(within(dialog).getByRole('status').textContent).toBe('Importando…')
+  expect(picker().disabled).toBe(true)
+  expect(close().disabled).toBe(true)
+  expect((within(dialog).getByRole('button', { name: 'Importar' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.drop(dropZone(), { dataTransfer: { files: statementFiles(['marzo.xlsx']) } })
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(uploadedNames(fetchMock)).toEqual(['enero.xlsx', 'febrero.csv'])
+
+  await act(async () => answers.get('febrero.csv')!())
+
+  await waitFor(() => expect(within(dialog).queryByRole('status')).toBeNull())
+  expect(picker().disabled).toBe(false)
+  fireEvent.click(close())
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+async function closeImportWindow(dialog: HTMLElement) {
+  const close = within(dialog).getByRole('button', { name: 'Cerrar' }) as HTMLButtonElement
+  await waitFor(() => expect(close.disabled).toBe(false))
+  fireEvent.click(close)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+}
+
+// One transaction stored before the import, and a new one once the file is uploaded.
+function stubImportOfOneTransaction(accuracy?: () => object) {
+  const old = storedTransaction({ id: 7, description: 'ANTIGUA' })
+  let uploaded = false
+  return stubImport(
+    () => {
+      uploaded = true
+      return Promise.resolve(uploadAnswer({ addedIds: [9], accuracy: { hits: 0, total: 9 } }))
+    },
+    () => (uploaded ? [storedTransaction({ id: 9, description: 'RECIENTE' }), old] : [old]),
+    accuracy && (() => accuracy()),
+  )
+}
+
+const newRows = () =>
+  screen
+    .getAllByRole('row')
+    .filter((row) => within(row).queryByText('Nueva') !== null)
+    .map((row) => within(row).getAllByRole('cell')[1].textContent)
+
+it('shows the stored transactions with the new ones marked "Nueva" after closing the import window', async () => {
+  stubImportOfOneTransaction()
+  render(<App />)
+  await screen.findByText('ANTIGUA')
+
+  await closeImportWindow(await importFiles('enero.xlsx'))
+
+  await screen.findByText('Nueva')
+  expect(screen.getByText('ANTIGUA')).toBeTruthy()
+  expect(newRows()).toEqual(['RECIENTE'])
+})
+
+it('shows the total of stored transactions next to the title, also after an import', async () => {
+  stubImportOfOneTransaction()
+  render(<App />)
+  expect(await screen.findByText('1 movimiento')).toBeTruthy()
+
+  await closeImportWindow(await importFiles('enero.xlsx'))
+
+  expect(await screen.findByText('2 movimientos')).toBeTruthy()
+})
+
+it('does not replace the list after an import with a late reload of an earlier application of the rules', async () => {
+  const late = trackedResponse([storedTransaction({ description: 'ANTERIOR' })])
+  let release!: () => void
+  const pending = new Promise<Response>((resolve) => (release = () => resolve(late.response)))
+  const lists = [
+    () => Promise.resolve(Response.json([storedTransaction({ description: 'ANTERIOR' })])),
+    () => pending,
+    () => Promise.resolve(Response.json([storedTransaction({ description: 'IMPORTADO' })])),
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      if (url === '/api/statements') return Promise.resolve(uploadAnswer({ addedIds: [7] }))
+      if (url === '/api/transactions/apply-rules') return Promise.resolve(Response.json({ changed: 0, changedIds: [] }))
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      return lists.shift()!()
+    }),
+  )
+  render(<App />)
+  await screen.findByRole('table')
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar reglas' }))
+  await waitFor(() => expect(lists).toHaveLength(1))
+  await closeImportWindow(await importFiles('enero.xlsx'))
+  await screen.findByText('IMPORTADO')
+
+  release()
+  await late.processed()
+
+  expect(screen.getByText('IMPORTADO')).toBeTruthy()
+  expect(screen.queryByText('ANTERIOR')).toBeNull()
+})
+
+it('shows the accuracy of everything stored once the whole import has ended', async () => {
+  let requests = 0
+  const fetchMock = stubImportOfOneTransaction(() => (++requests === 1 ? { hits: 0, total: 1 } : { hits: 1, total: 2 }))
+  render(<App />)
+  await screen.findByText('Aciertos del motor: 0 % (0 de 1)')
+
+  await closeImportWindow(await importFiles('enero.xlsx', 'febrero.xlsx'))
+
+  expect(await screen.findByText('Aciertos del motor: 50 % (1 de 2)')).toBeTruthy()
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transactions/accuracy')).toHaveLength(2)
+})
+
+const pendingFiles = (dialog: HTMLElement) =>
+  within(dialog)
+    .queryAllByRole('listitem')
+    .map((item) => item.textContent)
+
+it('opens the file picker when clicking anywhere on the drop zone', async () => {
+  stubImport()
+  render(<App />)
+  await openImportWindow()
+  let opened = 0
+  screen.getByLabelText('Ficheros de extracto').addEventListener('click', () => opened++)
+
+  fireEvent.click(screen.getByText('Arrastra aquí tus extractos'))
+  fireEvent.click(screen.getByText('o haz clic en este recuadro para elegirlos'))
+
+  expect(opened).toBe(2)
+})
+
+it('lists the chosen files, adding the later ones, without sending them until "Importar" is pressed', async () => {
+  const fetchMock = stubImport()
+  render(<App />)
+  const dialog = await openImportWindow()
+  const importButton = () => within(dialog).getByRole('button', { name: 'Importar' }) as HTMLButtonElement
+  expect(importButton().disabled).toBe(true)
+
+  chooseFiles('enero.xlsx')
+  chooseFiles('febrero.csv')
+
+  expect(pendingFiles(dialog)).toEqual(['enero.xlsx', 'febrero.csv'])
+  expect(importButton().disabled).toBe(false)
+  expect(uploadedNames(fetchMock)).toEqual([])
+})
+
+it('imports only the files left after removing one', async () => {
+  const fetchMock = stubImport()
+  render(<App />)
+  const dialog = await openImportWindow()
+  chooseFiles('enero.xlsx', 'error.xlsx', 'febrero.csv')
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Quitar error.xlsx' }))
+  pressImport(dialog)
+
+  await waitFor(() => expect(uploadedNames(fetchMock)).toEqual(['enero.xlsx', 'febrero.csv']))
+})
+
+it('imports nothing and forgets the chosen files with "Cancelar"', async () => {
+  const fetchMock = stubImport()
+  render(<App />)
+  const dialog = await openImportWindow()
+  chooseFiles('enero.xlsx')
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(pendingFiles(await openImportWindow())).toEqual([])
+  expect(uploadedNames(fetchMock)).toEqual([])
+})
+
+
+it('ignores a file that is already in the list, saying so, and imports the others', async () => {
+  const fetchMock = stubImport()
+  render(<App />)
+  const dialog = await openImportWindow()
+  const file = (name: string, content = 'content') => new File([content], name, { lastModified: 1000 })
+  const choose = (...files: File[]) =>
+    fireEvent.change(screen.getByLabelText('Ficheros de extracto'), { target: { files } })
+  choose(file('enero.xlsx'))
+
+  // The same file again, a new one, and a different file that only shares the name.
+  choose(file('enero.xlsx'), file('febrero.csv'), file('enero.xlsx', 'other content'))
+
+  expect(pendingFiles(dialog)).toEqual(['enero.xlsx', 'febrero.csv', 'enero.xlsx'])
+  expect(within(dialog).getByRole('status').textContent).toBe('Ya estaba en la lista: enero.xlsx')
+  pressImport(dialog)
+  await waitFor(() => expect(uploadedNames(fetchMock)).toEqual(['enero.xlsx', 'febrero.csv', 'enero.xlsx']))
+  await waitFor(() => expect(within(dialog).queryByRole('status')).toBeNull())
 })
