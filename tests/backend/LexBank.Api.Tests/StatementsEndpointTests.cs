@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LexBank.Application;
 using LexBank.Domain;
+using LexBank.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -575,6 +576,53 @@ public class StatementsEndpointTests : IAsyncLifetime
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("UnsupportedStatement", body.RootElement.GetProperty("error").GetString());
         Assert.False(body.RootElement.TryGetProperty("transactions", out _));
+    }
+
+    [Fact]
+    public async Task Upload_OverlappingStatement_ReturnsOnlyTheIdsOfTheNewTransactions()
+    {
+        var reader = new StubStatementReader();
+        using var client = await ClientReadingWithAsync(reader);
+        var january = new Transaction(new DateOnly(2025, 1, 10), "COMPRA ENERO", -10m, 100m, Bank.Ruralvia);
+        var february = new Transaction(new DateOnly(2025, 2, 10), "COMPRA FEBRERO", -20m, 80m, Bank.Ruralvia);
+        reader.Transactions = [january];
+        await client.PostAsync("/api/statements", AnyFileUpload());
+        reader.Transactions = [january, february];
+
+        var response = await client.PostAsync("/api/statements", AnyFileUpload());
+        var stored = await client.GetAsync("/api/transactions");
+
+        using var uploaded = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var addedIds = uploaded.RootElement.GetProperty("addedIds").EnumerateArray().Select(i => i.GetInt32()).ToArray();
+        using var list = JsonDocument.Parse(await stored.Content.ReadAsStringAsync());
+        var februaryId = list.RootElement.EnumerateArray()
+            .Single(t => t.GetProperty("description").GetString() == "COMPRA FEBRERO").GetProperty("id").GetInt32();
+        Assert.Equal([februaryId], addedIds);
+    }
+
+    [Fact]
+    public async Task Upload_SameStatementTwiceAtTheSameTime_StoresEachTransactionOnce()
+    {
+        var barrier = new ReadBarrier();
+        using var client = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<ITransactionRepository>();
+                services.AddScoped<EfTransactionRepository>();
+                services.AddScoped<ITransactionRepository>(provider =>
+                    new SimultaneousReadsTransactionRepository(provider.GetRequiredService<EfTransactionRepository>(), barrier));
+            })).CreateClient();
+        await client.LogInAsync("ana@example.com");
+        using var first = FixtureUpload();
+        using var second = FixtureUpload();
+
+        var responses = await Task.WhenAll(
+            client.PostAsync("/api/statements", first), client.PostAsync("/api/statements", second));
+        var list = await client.GetAsync("/api/transactions");
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        using var body = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+        Assert.Equal(3, body.RootElement.GetArrayLength());
     }
 
     [Fact]

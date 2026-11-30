@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMovement } from './format'
-import { applyRulesErrorMessages, bankNames, categoryNames, codesByName, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule,failedRowMessages, statementErrorMessages } from './messages'
-import type { ApplyRulesError, Bank, Category, CorrectionError, FailedRowReason, Rule, StatementError } from './messages'
+import { applyRulesErrorMessages, bankNames, categoryNames, codesByName, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule, describeTotal } from './messages'
+import type { ApplyRulesError, Bank, Category, CorrectionError, Rule } from './messages'
+import ImportDialog from './ImportDialog'
 import { ErrorMessage, SuccessMessage } from './Message'
 import RuleOfferForm from './RuleOfferForm'
 import type { RuleOffer } from './RuleOfferForm'
@@ -33,10 +32,13 @@ interface Accuracy extends Hits {
   byBank?: (Hits & { bank: Bank })[]
 }
 
-interface FailedRow {
-  rowNumber: number
-  reason: FailedRowReason
+// The rows the last action added or changed, with the word that says which.
+interface Marks {
+  label: 'Nueva' | 'Actualizada'
+  ids: number[]
 }
+
+const noMarks: Marks = { label: 'Actualizada', ids: [] }
 
 // Resolves to null when there is no session (the API answers 401).
 async function fetchStoredTransactions(): Promise<Transaction[] | null> {
@@ -83,31 +85,29 @@ function BankAccuracyTable({ banks }: { banks: NonNullable<Accuracy['byBank']> }
 
 function TransactionsPage() {
   const navigate = useNavigate()
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [failedRows, setFailedRows] = useState<FailedRow[]>([])
-  const [error, setError] = useState<StatementError | null>(null)
-  const [skipped, setSkipped] = useState(0)
+  // Null until the stored list arrives, so that no total is shown before knowing it.
+  const [transactions, setTransactions] = useState<Transaction[] | null>(null)
   const [offer, setOffer] = useState<{ id: number } & RuleOffer | null>(null)
   const [correctionError, setCorrectionError] = useState<CorrectionError | null>(null)
 
   const [applied, setApplied] = useState<number | null>(null)
-  const [updatedIds, setUpdatedIds] = useState<number[]>([])
+  const [marks, setMarks] = useState<Marks>(noMarks)
   const [applyError, setApplyError] = useState<ApplyRulesError | null>(null)
 
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
 
-  const uploaded = useRef(false)
+  const imported = useRef(false)
 
   useEffect(() => {
     fetchStoredTransactions()
       .then((stored) => {
         if (stored === null) navigate('/login', { replace: true })
-        else if (!uploaded.current) setTransactions(stored)
+        else if (!imported.current) setTransactions(stored)
       })
       .catch(() => {})
     fetchAccuracy()
       .then((stored) => {
-        if (!uploaded.current) setAccuracy(stored)
+        if (!imported.current) setAccuracy(stored)
       })
       .catch(() => {})
   }, [navigate])
@@ -115,52 +115,30 @@ function TransactionsPage() {
   // Counts the actions that replace the list: the answers to an older one are dropped.
   const listVersion = useRef(0)
 
-  function showError(code: StatementError) {
-    uploaded.current = true
-    setTransactions([])
-    setFailedRows([])
-    setSkipped(0)
-    setError(code)
-  }
-
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    if (!file) return
-    event.target.value = ''
+  function handleImportStart() {
+    imported.current = true
     listVersion.current++
     setApplied(null)
-    setUpdatedIds([])
+    setMarks(noMarks)
     setApplyError(null)
     setCorrectionError(null)
     setOffer(null)
+  }
 
-    const body = new FormData()
-    body.append('file', file)
-    let response: Response
-    let result
-    try {
-      response = await fetch('/api/statements', { method: 'POST', body })
-      result = await response.json()
-    } catch {
-      showError('ProcessingFailed')
-      return
-    }
-
-    if (response.ok && Array.isArray(result?.transactions) && Array.isArray(result?.failedRows)) {
-      uploaded.current = true
-      setTransactions(result.transactions)
-      setAccuracy(toAccuracy(result.accuracy))
-      setFailedRows(result.failedRows)
-      setSkipped(Number.isInteger(result.skippedTransactions) ? result.skippedTransactions : 0)
-      setError(null)
-    } else {
-      showError(Object.hasOwn(statementErrorMessages, result?.error) ? result.error : 'ProcessingFailed')
-    }
+  // No upload answer knows about all the files, so the list and the accuracy are asked for when the import ends.
+  function handleImportEnd(addedIds: number[]) {
+    const version = listVersion.current
+    reloadTransactions(version, { label: 'Nueva', ids: addedIds })
+    fetchAccuracy()
+      .catch(() => null)
+      .then((stored) => {
+        if (version === listVersion.current) setAccuracy(stored)
+      })
   }
 
   async function handleCategoryChange(id: number, category: Category) {
     setApplied(null)
-    setUpdatedIds((current) => current.filter((updatedId) => updatedId !== id))
+    setMarks((current) => ({ ...current, ids: current.ids.filter((markedId) => markedId !== id) }))
     setApplyError(null)
     setCorrectionError(null)
     setOffer(null)
@@ -173,7 +151,7 @@ function TransactionsPage() {
       const result = await response.json()
       const updated: Transaction = result?.transaction
       if (!response.ok || updated?.id !== id) throw new Error('The correction was not saved')
-      setTransactions((current) => current.map((t) => (t.id === id ? updated : t)))
+      setTransactions((current) => current && current.map((t) => (t.id === id ? updated : t)))
       setAccuracy(toAccuracy(result.accuracy))
       setOffer(
         updated.category === 'Uncategorized'
@@ -193,7 +171,7 @@ function TransactionsPage() {
   async function handleApplyRules() {
     const version = ++listVersion.current
     setApplied(null)
-    setUpdatedIds([])
+    setMarks(noMarks)
     setApplyError(null)
     let changedIds: number[]
     try {
@@ -208,18 +186,18 @@ function TransactionsPage() {
       if (version === listVersion.current) setApplyError('ApplyRulesFailed')
       return
     }
-    await reloadTransactions(version, changedIds)
+    await reloadTransactions(version, { label: 'Actualizada', ids: changedIds })
   }
 
   // The rows are marked together with the list that shows their new category.
-  async function reloadTransactions(version: number, changedIds: number[]) {
+  async function reloadTransactions(version: number, reloadedMarks: Marks) {
     try {
       const stored = await fetchStoredTransactions()
       if (version !== listVersion.current) return
       if (stored === null) navigate('/login', { replace: true })
       else {
         setTransactions(stored)
-        setUpdatedIds(changedIds)
+        setMarks(reloadedMarks)
       }
     } catch {
       if (version === listVersion.current) setApplyError('ReloadFailed')
@@ -229,19 +207,18 @@ function TransactionsPage() {
   return (
     // The bottom space lets the last rows be scrolled above the floating panel.
     <main className={`flex flex-col gap-4 ${correctionError || offer ? 'pb-80' : ''}`}>
-      <h1 className="text-2xl font-semibold">Movimientos</h1>
+      <div className="flex items-baseline gap-3">
+        <h1 className="text-2xl font-semibold">Movimientos</h1>
+        {transactions && <p className="text-sm text-muted-foreground">{describeTotal(transactions.length)}</p>}
+      </div>
       <div className="flex items-center gap-3">
-        <Input type="file" accept=".xlsx,.csv" onChange={handleFileChange} className="h-9 w-80" />
+        <ImportDialog onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
         <Button size="lg" onClick={handleApplyRules}>
           Aplicar reglas
         </Button>
       </div>
       {applied !== null && <SuccessMessage role="status">{describeAppliedRules(applied)}</SuccessMessage>}
       {applyError && <ErrorMessage role="alert">{applyRulesErrorMessages[applyError]}</ErrorMessage>}
-      {error && <ErrorMessage role="alert">{statementErrorMessages[error]}</ErrorMessage>}
-      {skipped > 0 && (
-        <p className="text-sm text-muted-foreground">Movimientos omitidos por estar ya importados: {skipped}</p>
-      )}
       {/* Floating: the answer to a correction is in view from any row, without blocking the page. */}
       {(correctionError || offer) && (
         <div className="fixed right-6 bottom-6 z-10 w-96 rounded-xl border border-tint bg-card p-4 shadow-2xl">
@@ -257,7 +234,7 @@ function TransactionsPage() {
           </CardContent>
         </Card>
       )}
-      {transactions.length > 0 && (
+      {transactions && transactions.length > 0 && (
         <Card className="overflow-visible py-0">
           <Table>
             <TableHeader>
@@ -272,7 +249,7 @@ function TransactionsPage() {
             </TableHeader>
             <TableBody>
               {transactions.map((t, index) => (
-                <TableRow key={index} className={updatedIds.includes(t.id) ? 'bg-tint/10' : undefined}>
+                <TableRow key={index} className={marks.ids.includes(t.id) ? 'bg-tint/10' : undefined}>
                   <TableCell className="tabular-nums">{formatDate(t.date)}</TableCell>
                   <TableCell className="whitespace-normal">{t.description}</TableCell>
                   <TableCell className={`text-right font-medium tabular-nums ${t.amount > 0 ? 'text-income' : ''}`}>
@@ -290,9 +267,9 @@ function TransactionsPage() {
                         </option>
                       ))}
                     </select>
-                    {updatedIds.includes(t.id) && (
+                    {marks.ids.includes(t.id) && (
                       // Words besides the tint of the row: color alone does not reach everybody.
-                      <span className="ml-2 rounded-full border border-tint px-2 py-0.5 text-xs text-tint">Actualizada</span>
+                      <span className="ml-2 rounded-full border border-tint px-2 py-0.5 text-xs text-tint">{marks.label}</span>
                     )}
                   </TableCell>
                   <TableCell className="text-xs whitespace-normal text-muted-foreground">
@@ -302,22 +279,6 @@ function TransactionsPage() {
               ))}
             </TableBody>
           </Table>
-        </Card>
-      )}
-      {failedRows.length > 0 && (
-        <Card>
-          <CardContent>
-            <section>
-              <h2 className="mb-2 font-medium text-destructive">Filas que no se pudieron leer</h2>
-              <ul className="list-inside list-disc text-sm">
-                {failedRows.map((row) => (
-                  <li key={row.rowNumber}>
-                    Fila {row.rowNumber}: {failedRowMessages[row.reason]}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </CardContent>
         </Card>
       )}
     </main>

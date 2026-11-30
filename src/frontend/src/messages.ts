@@ -188,3 +188,7 @@ export function describeHits(hits: number, total: number) {
 export function describeAccuracy(hits: number, total: number) {
   return `Aciertos del motor: ${describeHits(hits, total)}`
 }
+
+export function describeTotal(total: number): string {
+  return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
+}
