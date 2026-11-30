@@ -45,7 +45,7 @@ export type HistoryLoadError = 'HistoryLoadFailed'
 
 export type CorrectionError = 'CorrectionFailed'
 
-export type RuleError = 'InvalidRulePattern' | 'RuleAlreadyExists' | 'RuleCreationFailed' | 'RuleUpdateFailed'
+export type RuleError = 'InvalidRulePattern' | 'RuleAlreadyExists' | 'RuleLimitReached' | 'RuleCreationFailed' | 'RuleUpdateFailed'
 
 export type LogInError = 'InvalidCredentials' | 'LogInFailed'
 
@@ -177,6 +177,7 @@ export const correctionErrorMessages: Record<CorrectionError, string> = {
 export const ruleErrorMessages: Record<RuleError, string> = {
   InvalidRulePattern: 'El patrón no es válido: necesita una letra o un número, como mucho 100 caracteres y un «*» en cada extremo',
   RuleAlreadyExists: 'Ya existe una regla con ese patrón y ese signo',
+  RuleLimitReached: 'Has alcanzado el máximo de reglas',
   RuleCreationFailed: 'No se pudo crear la regla',
   RuleUpdateFailed: 'No se pudo cambiar la categoría de la regla',
 }

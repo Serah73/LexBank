@@ -31,9 +31,11 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
   const [pattern, setPattern] = useState(() => suggestPattern(offer.description))
   const [ruleError, setRuleError] = useState<RuleError | null>(null)
   const [existing, setExisting] = useState<Rule | null>(null)
+  const [sending, setSending] = useState(false)
 
   async function handleReplace(rule: Rule) {
     setRuleError(null)
+    setSending(true)
     try {
       const response = await fetch(`/api/rules/${rule.id}/category`, {
         method: 'PUT',
@@ -41,15 +43,17 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
         body: JSON.stringify({ category: offer.category }),
       })
       if (response.ok) onClose()
-      else setRuleError('RuleUpdateFailed')
+      else setRuleError((await response.json())?.error === 'RuleLimitReached' ? 'RuleLimitReached' : 'RuleUpdateFailed')
     } catch {
       setRuleError('RuleUpdateFailed')
     }
+    setSending(false)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setRuleError(null)
+    setSending(true)
     let response: Response
     let result
     try {
@@ -61,8 +65,10 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       if (!response.ok) result = await response.json()
     } catch {
       setRuleError('RuleCreationFailed')
+      setSending(false)
       return
     }
+    setSending(false)
 
     if (response.ok) onClose()
     else if (result?.error === 'RuleAlreadyExists' && isRule(result.rule) && result.rule.category !== offer.category)
@@ -71,7 +77,9 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
   }
 
   const patternError = ruleError === 'InvalidRulePattern' || ruleError === 'RuleAlreadyExists' ? ruleError : null
-  const generalError = ruleError === 'RuleCreationFailed' || ruleError === 'RuleUpdateFailed' ? ruleError : null
+  // Every error that is not about the pattern belongs to the whole form.
+  const generalError =
+    ruleError === 'RuleLimitReached' || ruleError === 'RuleCreationFailed' || ruleError === 'RuleUpdateFailed' ? ruleError : null
 
   if (existing)
     return (
@@ -82,9 +90,12 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
         </p>
         {generalError && <ErrorMessage role="alert">{ruleErrorMessages[generalError]}</ErrorMessage>}
         <div className="flex gap-2">
-          <Button onClick={() => handleReplace(existing)}>Reemplazar</Button>
+          <Button onClick={() => handleReplace(existing)} disabled={sending}>
+            Reemplazar
+          </Button>
           <Button
             variant="outline"
+            disabled={sending}
             onClick={() => {
               setExisting(null)
               setRuleError(null)
@@ -114,8 +125,10 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       {patternError && <ErrorMessage id="pattern-error">{ruleErrorMessages[patternError]}</ErrorMessage>}
       {generalError && <ErrorMessage role="alert">{ruleErrorMessages[generalError]}</ErrorMessage>}
       <div className="flex gap-2">
-        <Button type="submit">Crear regla</Button>
-        <Button variant="outline" onClick={onClose}>
+        <Button type="submit" disabled={sending}>
+          Crear regla
+        </Button>
+        <Button variant="outline" onClick={onClose} disabled={sending}>
           Ahora no
         </Button>
       </div>

@@ -96,28 +96,30 @@ function TransactionsPage() {
 
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
 
-  const imported = useRef(false)
+  // One action at a time: a correction, an import or an application of the rules, until what it changed is on screen.
+  // So no answer can arrive after the one of a later action.
+  const [busy, setBusy] = useState(false)
+
+  // Set once an action changes what is stored: the answers of the page load are then out of date.
+  const changed = useRef(false)
 
   useEffect(() => {
     fetchStoredTransactions()
       .then((stored) => {
         if (stored === null) navigate('/login', { replace: true })
-        else if (!imported.current) setTransactions(stored)
+        else if (!changed.current) setTransactions(stored)
       })
       .catch(() => {})
     fetchAccuracy()
       .then((stored) => {
-        if (!imported.current) setAccuracy(stored)
+        if (!changed.current) setAccuracy(stored)
       })
       .catch(() => {})
   }, [navigate])
 
-  // Counts the actions that replace the list: the answers to an older one are dropped.
-  const listVersion = useRef(0)
-
   function handleImportStart() {
-    imported.current = true
-    listVersion.current++
+    changed.current = true
+    setBusy(true)
     setApplied(null)
     setMarks(noMarks)
     setApplyError(null)
@@ -126,17 +128,19 @@ function TransactionsPage() {
   }
 
   // No upload answer knows about all the files, so the list and the accuracy are asked for when the import ends.
-  function handleImportEnd(addedIds: number[]) {
-    const version = listVersion.current
-    reloadTransactions(version, { label: 'Nueva', ids: addedIds })
-    fetchAccuracy()
-      .catch(() => null)
-      .then((stored) => {
-        if (version === listVersion.current) setAccuracy(stored)
-      })
+  async function handleImportEnd(addedIds: number[]) {
+    await Promise.all([
+      reloadTransactions({ label: 'Nueva', ids: addedIds }),
+      fetchAccuracy()
+        .catch(() => null)
+        .then(setAccuracy),
+    ])
+    setBusy(false)
   }
 
   async function handleCategoryChange(id: number, category: Category) {
+    if (busy) return
+    setBusy(true)
     setApplied(null)
     setMarks((current) => ({ ...current, ids: current.ids.filter((markedId) => markedId !== id) }))
     setApplyError(null)
@@ -166,10 +170,16 @@ function TransactionsPage() {
     } catch {
       setCorrectionError('CorrectionFailed')
     }
+    setBusy(false)
   }
 
   async function handleApplyRules() {
-    const version = ++listVersion.current
+    setBusy(true)
+    await applyRules()
+    setBusy(false)
+  }
+
+  async function applyRules() {
     setApplied(null)
     setMarks(noMarks)
     setApplyError(null)
@@ -177,30 +187,29 @@ function TransactionsPage() {
     try {
       const response = await fetch('/api/transactions/apply-rules', { method: 'POST' })
       const result = await response.json()
-      if (version !== listVersion.current) return
       if (!response.ok || !Number.isInteger(result?.changed)) throw new Error('The rules were not applied')
+      changed.current = true
       setApplied(result.changed)
       changedIds = Array.isArray(result.changedIds) ? result.changedIds : []
       setAccuracy(toAccuracy(result.accuracy))
     } catch {
-      if (version === listVersion.current) setApplyError('ApplyRulesFailed')
+      setApplyError('ApplyRulesFailed')
       return
     }
-    await reloadTransactions(version, { label: 'Actualizada', ids: changedIds })
+    await reloadTransactions({ label: 'Actualizada', ids: changedIds })
   }
 
   // The rows are marked together with the list that shows their new category.
-  async function reloadTransactions(version: number, reloadedMarks: Marks) {
+  async function reloadTransactions(reloadedMarks: Marks) {
     try {
       const stored = await fetchStoredTransactions()
-      if (version !== listVersion.current) return
       if (stored === null) navigate('/login', { replace: true })
       else {
         setTransactions(stored)
         setMarks(reloadedMarks)
       }
     } catch {
-      if (version === listVersion.current) setApplyError('ReloadFailed')
+      setApplyError('ReloadFailed')
     }
   }
 
@@ -212,8 +221,8 @@ function TransactionsPage() {
         {transactions && <p className="text-sm text-muted-foreground">{describeTotal(transactions.length)}</p>}
       </div>
       <div className="flex items-center gap-3">
-        <ImportDialog onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
-        <Button size="lg" onClick={handleApplyRules}>
+        <ImportDialog disabled={busy} onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
+        <Button size="lg" onClick={handleApplyRules} disabled={busy}>
           Aplicar reglas
         </Button>
       </div>
@@ -223,7 +232,14 @@ function TransactionsPage() {
       {(correctionError || offer) && (
         <div className="fixed right-6 bottom-6 z-10 w-96 rounded-xl border border-tint bg-card p-4 shadow-2xl">
           {correctionError && <ErrorMessage role="alert">{correctionErrorMessages[correctionError]}</ErrorMessage>}
-          {offer && <RuleOfferForm key={`${offer.id}-${offer.category}`} offer={offer} onClose={() => setOffer(null)} />}
+          {offer && (
+            // A late answer of a replaced offer must not close the current one.
+            <RuleOfferForm
+              key={`${offer.id}-${offer.category}`}
+              offer={offer}
+              onClose={() => setOffer((current) => (current === offer ? null : current))}
+            />
+          )}
         </div>
       )}
       {accuracy && accuracy.total > 0 && (
@@ -258,8 +274,10 @@ function TransactionsPage() {
                   <TableCell>{bankNames[t.bank]}</TableCell>
                   <TableCell>
                     <select aria-label={`Categoría de ${t.description}`} value={t.category}
+                      // Not disabled while busy: that would take the focus away from a keyboard user.
+                      aria-disabled={busy}
                       onChange={(event) => handleCategoryChange(t.id, event.target.value as Category)}
-                      className="h-8 w-44 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                      className="h-8 w-44 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:opacity-50"
                     >
                       {codesByName(categoryNames).map((category) => (
                         <option key={category} value={category}>

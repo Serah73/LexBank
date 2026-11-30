@@ -14,11 +14,12 @@ function isSameFile(a: File, b: File) {
 }
 
 interface ImportDialogProps {
+  disabled: boolean
   onImportStart: () => void
   onImportEnd: (addedIds: number[]) => void
 }
 
-function ImportDialog({ onImportStart, onImportEnd }: ImportDialogProps) {
+function ImportDialog({ disabled, onImportStart, onImportEnd }: ImportDialogProps) {
   // Chosen but not sent: nothing is imported until the user confirms.
   const [pending, setPending] = useState<File[]>([])
   const [outcomes, setOutcomes] = useState<UploadOutcome[]>([])
@@ -68,7 +69,9 @@ function ImportDialog({ onImportStart, onImportEnd }: ImportDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button size="lg" />}>Importar</DialogTrigger>
+      <DialogTrigger render={<Button size="lg" />} disabled={disabled}>
+        Importar
+      </DialogTrigger>
       <DialogContent showCloseButton={false} className="max-h-[90vh] gap-5 overflow-y-auto p-6 sm:max-w-2xl">
         <DialogTitle className="text-2xl font-semibold">Importar extractos</DialogTitle>
         <DropZone disabled={importing} onFiles={addFiles} />
