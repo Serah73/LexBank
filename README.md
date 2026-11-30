@@ -137,6 +137,7 @@ The project is under active development.
 | Report of the rows that could not be read, with their reason | Implemented |
 | Persistence of imported transactions | Implemented |
 | Skipping of transactions that were already imported | Implemented |
+| Import of several statements at once from an import window, with drag and drop | Implemented |
 | User sign-up with email and password | Implemented |
 | User log-in with email and password; each user sees only their own data | Implemented |
 | Detection of the header row and the columns by header name | Implemented |
