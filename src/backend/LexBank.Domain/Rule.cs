@@ -17,7 +17,8 @@ public record Rule(string Pattern, Category Category, AmountSign Sign = AmountSi
     public static int NextUserPriority(IEnumerable<Rule> rules)
     {
         var userPriorities = rules.Select(r => r.Priority).Where(p => p is >= LowestUserPriority and <= FirstUserPriority).ToList();
-        return userPriorities.Count == 0 ? FirstUserPriority : userPriorities.Min() - 1;
+        var next = userPriorities.Count == 0 ? FirstUserPriority : userPriorities.Min() - 1;
+        return next >= LowestUserPriority ? next : throw new RuleLimitReachedException();
     }
 
     // A pattern needs a letter or a digit, has a maximum length and allows at most one "*" at each end.

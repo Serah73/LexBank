@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using LexBank.Domain;
 
 namespace LexBank.Application;
@@ -8,8 +7,7 @@ public class UploadStatement(
     ITransactionRepository repository,
     IRuleRepository ruleRepository)
 {
-    // One lock per user, shared by every request: it only works with a single instance of the API.
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> UserLocks = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly UserLock Uploads = new();
 
     public async Task<UploadStatementResult> ExecuteAsync(string email, string fileName, Stream stream)
     {
@@ -35,12 +33,9 @@ public class UploadStatement(
 
     // Reading what is stored, filtering and saving must not interleave with another upload of the same user,
     // otherwise both could store the same row.
-    private async Task<(IReadOnlyList<Transaction> Returned, IReadOnlyList<Transaction> Added)> StoreNewAsync(
-        string email, IReadOnlyList<Transaction> transactions)
-    {
-        var userLock = UserLocks.GetOrAdd(email, _ => new SemaphoreSlim(1, 1));
-        await userLock.WaitAsync();
-        try
+    private Task<(IReadOnlyList<Transaction> Returned, IReadOnlyList<Transaction> Added)> StoreNewAsync(
+        string email, IReadOnlyList<Transaction> transactions) =>
+        Uploads.RunAsync<(IReadOnlyList<Transaction>, IReadOnlyList<Transaction>)>(email, async () =>
         {
             var storedCopies = (await repository.ListAsync(email))
                 .GroupBy(Key)
@@ -64,12 +59,7 @@ public class UploadStatement(
             var added = await repository.AddAsync(email, newTransactions);
             var pending = new Queue<Transaction>(added);
             return (returned.Select(t => t ?? pending.Dequeue()).ToList(), added);
-        }
-        finally
-        {
-            userLock.Release();
-        }
-    }
+        });
 
     // What identifies a row of a statement: the category and the rule are not part of it, because the user can change them.
     private static (DateOnly, string, decimal, decimal, Bank) Key(Transaction t) =>

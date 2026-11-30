@@ -11,12 +11,15 @@ public class CreateRule(IRuleRepository repository)
         pattern = pattern.Trim();
         if (!Rule.IsValidPattern(pattern)) throw new InvalidRulePatternException();
 
-        var rules = await repository.ListAsync(email);
-        var existing = rules.FirstOrDefault(r => r.Sign == sign && r.HasPattern(pattern));
-        if (existing is not null) throw new RuleAlreadyExistsException(existing);
+        return await UserLock.Rules.RunAsync(email, async () =>
+        {
+            var rules = await repository.ListAsync(email);
+            var existing = rules.FirstOrDefault(r => r.Sign == sign && r.HasPattern(pattern));
+            if (existing is not null) throw new RuleAlreadyExistsException(existing);
 
-        var rule = new Rule(pattern, category, sign, Rule.NextUserPriority(rules));
-        await repository.AddAsync(email, rule);
-        return rule;
+            var rule = new Rule(pattern, category, sign, Rule.NextUserPriority(rules));
+            await repository.AddAsync(email, rule);
+            return rule;
+        });
     }
 }
