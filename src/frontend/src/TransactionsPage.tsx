@@ -234,14 +234,6 @@ function TransactionsPage() {
         <h1 className="text-2xl font-semibold">Movimientos</h1>
         {transactions && <p className="text-sm text-muted-foreground">{describeTotal(transactions.length)}</p>}
       </div>
-      <div className="flex items-center gap-3">
-        <ImportDialog disabled={busy} onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
-        <Button size="lg" onClick={handleApplyRules} disabled={busy}>
-          Aplicar reglas
-        </Button>
-      </div>
-      {applied !== null && <SuccessMessage role="status">{describeAppliedRules(applied)}</SuccessMessage>}
-      {applyError && <ErrorMessage role="alert">{applyRulesErrorMessages[applyError]}</ErrorMessage>}
       {/* Floating: the answer to a correction is in view from any row, without blocking the page. */}
       {(correctionError || offer) && (
         <div className="fixed right-6 bottom-6 z-10 w-96 rounded-xl border border-tint bg-card p-4 shadow-2xl">
@@ -274,6 +266,15 @@ function TransactionsPage() {
           )}
         </div>
       )}
+      {/* Below the accuracy and stuck to the top: the actions and their result stay in view while scrolling the table. */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-background py-3">
+        <ImportDialog disabled={busy} onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
+        <Button size="lg" onClick={handleApplyRules} disabled={busy}>
+          Aplicar reglas
+        </Button>
+        {applied !== null && <SuccessMessage role="status">{describeAppliedRules(applied)}</SuccessMessage>}
+        {applyError && <ErrorMessage role="alert">{applyRulesErrorMessages[applyError]}</ErrorMessage>}
+      </div>
       {transactions && transactions.length > 0 && (
         <Card className="overflow-visible py-0">
           <Table>
