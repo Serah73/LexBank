@@ -171,6 +171,7 @@ it.each([
   ['the server answers an error', () => Promise.resolve(new Response(null, { status: 500 }))],
   ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
   ['the response is not a list', () => Promise.resolve(Response.json('unexpected'))],
+  ['the response is empty', () => Promise.resolve(Response.json(null))],
 ])('shows an error and no rules when %s', async (_case, answer) => {
   window.history.pushState({}, '', '/rules')
   vi.stubGlobal('fetch', vi.fn(answer))

@@ -182,8 +182,14 @@ export const ruleErrorMessages: Record<RuleError, string> = {
   RuleUpdateFailed: 'No se pudo cambiar la categoría de la regla',
 }
 
+// 100 % means no misses and 0 % no hits, so rounding never reaches them.
+function hitsPercentage(hits: number, total: number) {
+  const rounded = Math.round((hits / total) * 100)
+  return hits === 0 || hits === total ? rounded : Math.min(Math.max(rounded, 1), 99)
+}
+
 export function describeHits(hits: number, total: number) {
-  return `${Math.round((hits / total) * 100)} % (${hits} de ${total})`
+  return `${hitsPercentage(hits, total)} % (${hits} de ${total})`
 }
 
 export function describeAccuracy(hits: number, total: number) {

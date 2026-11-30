@@ -170,6 +170,7 @@ function TransactionsPage() {
       const result = await response.json()
       const updated: Transaction = result?.transaction
       if (!response.ok || updated?.id !== id) throw new Error('The correction was not saved')
+      changed.current = true
       setTransactions((current) => current && current.map((t) => (t.id === id ? updated : t)))
       setAccuracy(toAccuracy(result.accuracy))
       setOffer(

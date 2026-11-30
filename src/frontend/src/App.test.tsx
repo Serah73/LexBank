@@ -1224,6 +1224,21 @@ it('removes the apply rules error when a category is corrected', async () => {
   expect(screen.queryByText('No se pudieron aplicar las reglas')).toBeNull()
 })
 
+it.each([
+  ['100 % with a miss', 199, 200, 'Aciertos del motor: 99 % (199 de 200)'],
+  ['0 % with a hit', 1, 300, 'Aciertos del motor: 1 % (1 de 300)'],
+])('does not round the accuracy to %s', async (_case, hits, total, expected) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) =>
+      Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits, total } : [storedTransaction()])),
+    ),
+  )
+  render(<App />)
+
+  expect(await screen.findByText(expected)).toBeTruthy()
+})
+
 it('shows the accuracy of the engine as a whole percentage with hits and total', async () => {
   vi.stubGlobal(
     'fetch',
@@ -1838,6 +1853,29 @@ it('does not replace the list with a late initial load after applying the rules'
 
   expect(screen.getByText('APLICADA')).toBeTruthy()
   expect(screen.queryByText('ANTERIOR')).toBeNull()
+})
+
+it('does not replace the accuracy of a correction with a late one of the initial load', async () => {
+  const initial = held()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const transaction = storedTransaction({ category: 'Restaurants', corrected: true })
+        return Promise.resolve(Response.json({ transaction, accuracy: { hits: 0, total: 1 } }))
+      }
+      return url === '/api/transactions/accuracy' ? initial.answer : Promise.resolve(Response.json([storedTransaction()]))
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants', 'COMPRA')
+  await screen.findByText('Aciertos del motor: 0 % (0 de 1)')
+
+  const late = trackedResponse({ hits: 1, total: 1 })
+  initial.send(late.response)
+  await late.processed()
+
+  expect(screen.getByText('Aciertos del motor: 0 % (0 de 1)')).toBeTruthy()
 })
 
 // A selector of a stored transaction, in "Groceries", and the corrections it sends.
