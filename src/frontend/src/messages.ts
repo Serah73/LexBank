@@ -193,3 +193,5 @@ export function describeAccuracy(hits: number, total: number) {
 export function describeTotal(total: number): string {
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
 }
+
+export const logOutFailedMessage = 'No se pudo cerrar la sesión'

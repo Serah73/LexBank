@@ -1963,3 +1963,23 @@ it('keeps the focus in the offer when it asks to replace the category, and Esc c
   fireEvent.keyDown(replace, { key: 'Escape' })
   expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
 })
+
+it.each([
+  ['the server answers an error', () => Promise.resolve(new Response(null, { status: 500 }))],
+  ['the server is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
+])('stays on the page and shows a message when logging out fails because %s', async (_case, failure) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) =>
+      init?.method === 'DELETE'
+        ? failure()
+        : Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 0 } : [])),
+    ),
+  )
+  render(<App />)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cerrar la sesión')
+  expect(window.location.pathname).toBe('/transactions')
+})
