@@ -9,9 +9,12 @@ public class EfTransactionRepository(LexBankDbContext context) : ITransactionRep
     public async Task<IReadOnlyList<Transaction>> AddAsync(string email, IEnumerable<Transaction> transactions)
     {
         var userId = await UserIdAsync(email);
-        var storedRules = await context.Set<Rule>().ToListAsync();
+        var added = transactions.ToList();
+        // Only the rules these transactions point to: the table also holds every user's own rules.
+        var ruleIds = added.Where(t => t.Rule is not null).Select(t => t.Rule!.Id).Distinct().ToList();
+        var storedRules = await context.Set<Rule>().Where(r => ruleIds.Contains(r.Id)).ToListAsync();
         var stored = new List<Transaction>();
-        foreach (var transaction in transactions)
+        foreach (var transaction in added)
         {
             // Point to the stored rule, so saving does not insert a copy of it.
             var toStore = transaction with { Rule = transaction.Rule is null ? null : storedRules.Single(r => r.Id == transaction.Rule.Id) };

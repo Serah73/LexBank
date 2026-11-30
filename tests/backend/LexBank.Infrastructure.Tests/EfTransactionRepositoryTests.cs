@@ -142,6 +142,22 @@ public class EfTransactionRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task AddAsync_TransactionCategorizedByARule_LoadsNoOtherRule()
+    {
+        var repository = new EfTransactionRepository(_context);
+        var rule = (await new EfRuleRepository(_context).ListAsync(Email)).Single(r => r.Pattern == "*mercadona*");
+        _context.ChangeTracker.Clear();
+
+        await repository.AddAsync(Email,
+        [
+            new Transaction(new DateOnly(2025, 1, 10), "COMPRA MERCADONA", -10.00m, 100.00m, Bank.Ruralvia, Category.Groceries) { Rule = rule },
+            new Transaction(new DateOnly(2025, 1, 9), "SIN REGLA", -5.00m, 110.00m, Bank.Ruralvia),
+        ]);
+
+        Assert.Equal([rule.Id], _context.ChangeTracker.Entries<Rule>().Select(e => e.Entity.Id));
+    }
+
+    [Fact]
     public async Task TryUpdateCategorizationAsync_TransactionUnchangedSinceItWasRead_StoresTheCategoryAndTheRule()
     {
         var repository = new EfTransactionRepository(_context);
