@@ -58,9 +58,16 @@ type Row = {
   counted?: boolean
 }
 
+// The quick access of the charts watches what is on screen.
+class NoIntersectionObserver {
+  observe() {}
+  disconnect() {}
+}
+
 function renderHistory(...rows: Row[]) {
   window.history.pushState({}, '', '/dashboard')
   vi.stubGlobal('ResizeObserver', SizedResizeObserver)
+  vi.stubGlobal('IntersectionObserver', NoIntersectionObserver)
   const months = rows.map((row) => ({ outgoing: 0, incoming: 0, outgoingCount: 0, incomingCount: 0, ...row }))
   stubHistory(() => Response.json({ months }))
   render(<App />)
@@ -407,8 +414,7 @@ function stubChoice(charts: string[] | Promise<Response>, save: (body: unknown) 
   Promise.resolve(Response.json(body))) {
   window.history.pushState({}, '', '/dashboard')
   vi.stubGlobal('ResizeObserver', SizedResizeObserver)
-  // Several groups of charts show a quick access, which watches what is on screen.
-  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('IntersectionObserver', NoIntersectionObserver)
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/transactions/history') return Promise.resolve(Response.json({ months: spendingAndIncome }))
     if (url !== '/api/dashboard-charts') return Promise.resolve(Response.json([]))
@@ -557,4 +563,97 @@ it('removes a chart from the dashboard from the chart itself', async () => {
   await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Número de movimientos' })).toBeNull())
   expect(saves(fetchMock)).toEqual([{ charts: ['HistoryAmounts'] }])
   expect(screen.getByRole('region', { name: 'Gasto y ganancia' })).toBeDefined()
+})
+
+// True when the first element comes before the second one on the page.
+const isBefore = (first: HTMLElement, second: HTMLElement) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+const orderOf = (order: { getAllByRole: (role: string) => HTMLElement[] }) =>
+  order.getAllByRole('listitem').map((item) => item.textContent)
+
+async function openOrder() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Personalizar' }))
+  return within(screen.getByRole('list', { name: 'Orden de los gráficos' }))
+}
+
+it('shows the charts of the dashboard in the order chosen', async () => {
+  stubChoice(['MonthlyBalance', 'HistoryAmounts'])
+  render(<App />)
+
+  const amounts = await screen.findByRole('region', { name: 'Gasto y ganancia' })
+  const balance = await screen.findByRole('region', { name: 'Balance mensual' })
+
+  expect(isBefore(balance, amounts)).toBe(true)
+})
+
+it('lists the charts of the dashboard in the order chosen, to change it', async () => {
+  stubChoice(['MonthlyBalance', 'HistoryAmounts'])
+  render(<App />)
+
+  expect(orderOf(await openOrder())).toEqual(['Balance mensual', 'Gasto y ganancia'])
+})
+
+it('moves a chart down and up from the order list, saving the order', async () => {
+  const fetchMock = stubChoice(defaultCharts)
+  render(<App />)
+  const order = await openOrder()
+
+  fireEvent.click(order.getByRole('button', { name: 'Bajar: Gasto y ganancia' }))
+
+  await vi.waitFor(() => expect(orderOf(order)).toEqual(['Número de movimientos', 'Gasto y ganancia']))
+  expect(saves(fetchMock)).toEqual([{ charts: ['HistoryCounts', 'HistoryAmounts'] }])
+  const amounts = screen.getByRole('region', { name: 'Gasto y ganancia' })
+  expect(isBefore(screen.getByRole('region', { name: 'Número de movimientos' }), amounts)).toBe(true)
+  await vi.waitFor(() => expect(order.getByRole('button', { name: 'Subir: Gasto y ganancia' }).getAttribute('aria-disabled')).toBe('false'))
+
+  fireEvent.click(order.getByRole('button', { name: 'Subir: Gasto y ganancia' }))
+
+  await vi.waitFor(() => expect(orderOf(order)).toEqual(['Gasto y ganancia', 'Número de movimientos']))
+  expect(saves(fetchMock).at(-1)).toEqual({ charts: ['HistoryAmounts', 'HistoryCounts'] })
+})
+
+it('cannot move the first chart up nor the last one down', async () => {
+  stubChoice(defaultCharts)
+  render(<App />)
+  const order = await openOrder()
+
+  expect(order.getByRole('button', { name: 'Subir: Gasto y ganancia' }).getAttribute('aria-disabled')).toBe('true')
+  expect(order.getByRole('button', { name: 'Bajar: Número de movimientos' }).getAttribute('aria-disabled')).toBe('true')
+})
+
+it('moves a chart by dragging its row onto another one, saving the order', async () => {
+  const fetchMock = stubChoice(['HistoryAmounts', 'HistoryCounts', 'MonthlyBalance'])
+  render(<App />)
+  const order = await openOrder()
+  const [first, , last] = order.getAllByRole('listitem')
+
+  fireEvent.dragStart(last)
+  fireEvent.dragOver(first)
+  fireEvent.drop(first)
+
+  await vi.waitFor(() => expect(orderOf(order)).toEqual(['Balance mensual', 'Gasto y ganancia', 'Número de movimientos']))
+  expect(saves(fetchMock)).toEqual([{ charts: ['MonthlyBalance', 'HistoryAmounts', 'HistoryCounts'] }])
+})
+
+it('saves nothing when a row is dropped onto itself', async () => {
+  const fetchMock = stubChoice(defaultCharts)
+  render(<App />)
+  const [first] = (await openOrder()).getAllByRole('listitem')
+
+  fireEvent.dragStart(first)
+  fireEvent.drop(first)
+
+  expect(saves(fetchMock)).toEqual([])
+})
+
+it('restores the previous order and shows an error when saving the order fails', async () => {
+  stubChoice(defaultCharts, () => Promise.resolve(new Response(null, { status: 500 })))
+  render(<App />)
+  const order = await openOrder()
+
+  fireEvent.click(order.getByRole('button', { name: 'Bajar: Gasto y ganancia' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar la elección de gráficos')
+  expect(orderOf(order)).toEqual(['Gasto y ganancia', 'Número de movimientos'])
 })

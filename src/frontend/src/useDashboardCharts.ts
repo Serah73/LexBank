@@ -33,11 +33,10 @@ export function useDashboardCharts() {
       .catch(() => setError('DashboardChartsLoadFailed'))
   }, [navigate])
 
-  // The choice is saved as soon as it changes; until the answer arrives no other change is accepted.
-  async function toggle(chart: ChartId) {
+  // The choice and its order are saved as soon as they change; until the answer arrives no other change is accepted.
+  async function save(next: ChartId[]) {
     if (!charts || saving) return
     const previous = charts
-    const next = chartIds.filter((id) => (id === chart ? !previous.includes(id) : previous.includes(id)))
     setCharts(next)
     setSaving(true)
     setError(null)
@@ -58,5 +57,9 @@ export function useDashboardCharts() {
     }
   }
 
-  return { charts, error, saving, toggle }
+  // A chart that is added goes to the end of the dashboard.
+  const toggle = (chart: ChartId) =>
+    charts && save(charts.includes(chart) ? charts.filter((id) => id !== chart) : [...charts, chart])
+
+  return { charts, error, saving, toggle, reorder: save }
 }

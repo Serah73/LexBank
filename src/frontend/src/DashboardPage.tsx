@@ -1,5 +1,6 @@
 import ChartBoard from './ChartBoard'
 import ChartChoice from './ChartChoice'
+import ChartOrder from './ChartOrder'
 import { ErrorMessage } from './Message'
 import { dashboardChartsErrorMessages } from './messages'
 import { useDashboardCharts } from './useDashboardCharts'
@@ -15,7 +16,13 @@ function DashboardPage() {
       {choice.charts && (
         <ChartBoard
           charts={choice.charts}
-          customization={<ChartChoice chosen={choice.charts} locked={choice.saving} onChoose={choice.toggle} />}
+          customization={
+            <>
+              <ChartOrder charts={choice.charts} locked={choice.saving} onReorder={choice.reorder} />
+              {choice.charts.length > 0 && <hr className="my-4" />}
+              <ChartChoice chosen={choice.charts} locked={choice.saving} onChoose={choice.toggle} />
+            </>
+          }
           pin={{ chosen: choice.charts, locked: choice.saving, onToggle: choice.toggle }}
         />
       )}

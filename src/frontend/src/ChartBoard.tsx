@@ -15,7 +15,7 @@ import HistoryFilter from './HistoryFilter'
 import { addUp, monthsOf } from './historyTotals'
 import type { MonthlyMovement } from './historyTotals'
 import { ErrorMessage } from './Message'
-import { bankNames, categoryNames, historyLoadErrorMessages } from './messages'
+import { bankNames, categoryNames, chartNames, historyLoadErrorMessages } from './messages'
 import type { Bank, Category, HistoryLoadError } from './messages'
 import MonthlyBalanceChart from './MonthlyBalanceChart'
 import MonthlyDifferenceChart from './MonthlyDifferenceChart'
@@ -36,15 +36,8 @@ const allBanks = Object.keys(bankNames) as Bank[]
 // Savings stay chosen on purpose, although the charts also treat them as moves between own accounts.
 const initialCategories: Category[] = (Object.keys(categoryNames) as Category[]).filter((category) => category !== 'Internal')
 
-// The groups of charts, in the order of the page; each one is a wrapper the quick access scrolls to.
-const groups: { id: string; label: string; className: string; charts: ChartId[] }[] = [
-  { id: 'group-history', label: 'Evolución del año', className: 'flex flex-col gap-4', charts: ['HistoryAmounts', 'HistoryCounts'] },
-  { id: 'group-share', label: 'Reparto', className: 'grid gap-4 xl:grid-cols-2', charts: ['SpendingShare', 'GainShare'] },
-  { id: 'group-spending', label: 'Gasto por categoría', className: '', charts: ['SpendingByCategory'] },
-  // Both read by month: side by side when the window is wide enough.
-  { id: 'group-monthly', label: 'Balance por mes', className: 'grid gap-4 xl:grid-cols-2', charts: ['MonthlyBalance', 'MonthlyDifference'] },
-  { id: 'group-count', label: 'Movimientos por categoría', className: '', charts: ['CategoryCount'] },
-]
+// Charts that need the whole width; the others share a row when the window is wide enough.
+const wideCharts: ChartId[] = ['HistoryAmounts', 'HistoryCounts', 'SpendingByCategory', 'CategoryCount']
 
 function YearTotals({ rows }: { rows: MonthlyMovement[] }) {
   const total = addUp(rows)
@@ -152,9 +145,8 @@ function ChartBoard({ charts, customization, pin }: Props) {
     MonthlyDifference: { shown: balance.length > 0, element: <MonthlyDifferenceChart months={balance} /> },
     CategoryCount: { shown: counts.length > 0, element: <CategoryCountChart counts={counts} /> },
   }
-  const shownGroups = groups
-    .map((group) => ({ ...group, charts: group.charts.filter((id) => charts.includes(id) && chart[id].shown) }))
-    .filter((group) => group.charts.length > 0)
+  // In the order given: the catalog on the charts page, the user's on the dashboard.
+  const shownCharts = charts.filter((id) => chart[id].shown)
 
   return (
     <>
@@ -211,17 +203,17 @@ function ChartBoard({ charts, customization, pin }: Props) {
           {charts.length === 0 && (
             <p className="text-sm text-muted-foreground">No hay ningún gráfico elegido para el panel</p>
           )}
-          {shownGroups.length > 1 && <ChartNav groups={shownGroups} />}
-          {shownGroups.map((group) => (
-            <div key={group.id} id={group.id} className={group.className}>
-              {group.charts.map((id) => (
-                <div key={id} className="relative">
-                  {chart[id].element}
-                  {pin && <PinButton chart={id} pinned={pin.chosen.includes(id)} locked={pin.locked} onToggle={pin.onToggle} />}
-                </div>
-              ))}
-            </div>
-          ))}
+          {shownCharts.length > 1 && (
+            <ChartNav groups={shownCharts.map((id) => ({ id: `chart-${id}`, label: chartNames[id] }))} />
+          )}
+          <div className="grid gap-4 xl:grid-cols-2">
+            {shownCharts.map((id) => (
+              <div key={id} id={`chart-${id}`} className={`relative ${wideCharts.includes(id) ? 'xl:col-span-2' : ''}`}>
+                {chart[id].element}
+                {pin && <PinButton chart={id} pinned={pin.chosen.includes(id)} locked={pin.locked} onToggle={pin.onToggle} />}
+              </div>
+            ))}
+          </div>
         </>
       )}
     </>

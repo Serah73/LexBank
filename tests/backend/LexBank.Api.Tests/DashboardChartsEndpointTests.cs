@@ -26,8 +26,8 @@ public class DashboardChartsEndpointTests : IDisposable
         var response = await client.PutAsJsonAsync("/api/dashboard-charts", new { charts = new[] { "MonthlyBalance", "SpendingShare" } });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        // Listed in the order of the catalog, whatever the order they were sent in.
-        Assert.Equal(["SpendingShare", "MonthlyBalance"], await ChartsAsync(client));
+        // The order is the user's: it is kept as it was sent.
+        Assert.Equal(["MonthlyBalance", "SpendingShare"], await ChartsAsync(client));
     }
 
     [Fact]
@@ -35,9 +35,9 @@ public class DashboardChartsEndpointTests : IDisposable
     {
         using var client = await LoggedInClientAsync("ana@example.com");
 
-        await client.PutAsJsonAsync("/api/dashboard-charts", new { charts = new[] { "GainShare", "GainShare" } });
+        await client.PutAsJsonAsync("/api/dashboard-charts", new { charts = new[] { "MonthlyBalance", "GainShare", "MonthlyBalance" } });
 
-        Assert.Equal(["GainShare"], await ChartsAsync(client));
+        Assert.Equal(["MonthlyBalance", "GainShare"], await ChartsAsync(client));
     }
 
     [Fact]

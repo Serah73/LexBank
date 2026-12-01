@@ -233,14 +233,17 @@ const salaryAndGroceries: Row[] = [
   { category: 'Groceries', flow: 'Spending', outgoing: 50, outgoingCount: 1 },
 ]
 
-it('shows a quick access for each group of charts on screen', async () => {
+it('shows a quick access for each chart on screen', async () => {
   renderCharts(...salaryAndGroceries)
 
   expect((await quickAccess()).getAllByRole('button').map((button) => button.textContent)).toEqual([
-    'Evolución del año',
-    'Reparto',
+    'Gasto y ganancia',
+    'Número de movimientos',
+    'Reparto de gastos',
+    'Reparto de ganancias',
     'Gasto por categoría',
-    'Balance por mes',
+    'Balance mensual',
+    'Superávit o déficit por mes',
     'Movimientos por categoría',
   ])
 })
@@ -251,7 +254,7 @@ it('scrolls to a chart from its quick access', async () => {
   Element.prototype.scrollIntoView = scrollIntoView
   renderCharts(...salaryAndGroceries)
 
-  fireEvent.click((await quickAccess()).getByRole('button', { name: 'Balance por mes' }))
+  fireEvent.click((await quickAccess()).getByRole('button', { name: 'Balance mensual' }))
 
   expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
   const target = scrollIntoView.mock.contexts[0] as HTMLElement
@@ -266,10 +269,10 @@ it('marks the quick access of the chart in view', async () => {
     access.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.textContent)
 
   await scrollTo(await screen.findByRole('region', { name: 'Balance mensual' }))
-  expect(current()).toEqual(['Balance por mes'])
+  expect(current()).toEqual(['Balance mensual'])
 
   await scrollTo(screen.getByRole('region', { name: 'Reparto de gastos' }))
-  expect(current()).toEqual(['Reparto'])
+  expect(current()).toEqual(['Reparto de gastos'])
 })
 
 it('shows each share chart with its total', async () => {
@@ -459,4 +462,16 @@ it('shows the charts without pins when the choice cannot be loaded', async () =>
 
   expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar la elección de gráficos')
   expect(screen.queryByRole('button', { name: /panel: / })).toBeNull()
+})
+
+it('keeps the order of the catalog whatever the order chosen for the dashboard', async () => {
+  renderChartsWith(
+    { ...defaultChoice, get: () => Promise.resolve(Response.json({ charts: ['MonthlyBalance', 'HistoryAmounts'] })) },
+    ...balanceAndSpending,
+  )
+
+  const amounts = await screen.findByRole('region', { name: 'Gasto y ganancia' })
+  const balance = await screen.findByRole('region', { name: 'Balance mensual' })
+
+  expect(amounts.compareDocumentPosition(balance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
