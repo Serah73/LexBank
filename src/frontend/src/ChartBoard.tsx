@@ -7,8 +7,8 @@ import CategoryShareChart from './CategoryShareChart'
 import { countByCategory, monthlyBalance, shares, spendingByCategory } from './chartData'
 import type { ChartId } from './chartIds'
 import ChartNav from './ChartNav'
+import ChartToolbar from './ChartToolbar'
 import FilterSummary from './FilterSummary'
-import FiltersPanel from './FiltersPanel'
 import { formatAmount } from './format'
 import HistoryChart from './HistoryChart'
 import HistoryFilter from './HistoryFilter'
@@ -19,6 +19,7 @@ import { bankNames, categoryNames, historyLoadErrorMessages } from './messages'
 import type { Bank, Category, HistoryLoadError } from './messages'
 import MonthlyBalanceChart from './MonthlyBalanceChart'
 import MonthlyDifferenceChart from './MonthlyDifferenceChart'
+import PinButton from './PinButton'
 import SpendingByCategoryChart from './SpendingByCategoryChart'
 
 interface History {
@@ -71,8 +72,16 @@ function YearTotals({ rows }: { rows: MonthlyMovement[] }) {
   )
 }
 
+interface Props {
+  charts: ChartId[]
+  // What the user can change about the charts shown, as one more panel of the toolbar.
+  customization?: ReactNode
+  // Puts each chart on the dashboard or takes it off.
+  pin?: { chosen: ChartId[]; locked: boolean; onToggle: (chart: ChartId) => void }
+}
+
 // The year, the filters, the totals and the given charts, all computed from the same movements of the year.
-function ChartBoard({ charts }: { charts: ChartId[] }) {
+function ChartBoard({ charts, customization, pin }: Props) {
   const navigate = useNavigate()
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState<HistoryLoadError | null>(null)
@@ -155,56 +164,60 @@ function ChartBoard({ charts }: { charts: ChartId[] }) {
       )}
       {year && (
         <>
-          <label className="flex items-center gap-2 self-start text-sm">
-            Año
-            <select
-              value={year}
-              onChange={(event) => setChosenYear(event.target.value)}
-              className="rounded-md border border-input bg-card px-2 py-1"
-            >
-              {years.map((option) => (
-                <option key={option}>{option}</option>
-              ))}
-            </select>
-          </label>
-          <FiltersPanel
-            title="Filtros"
-            summary={
-              <FilterSummary
-                groups={[
-                  { names: categoryNames, chosen: categories, plural: 'categorías', none: 'Ninguna categoría' },
-                  { names: bankNames, chosen: banks, plural: 'bancos', none: 'Ningún banco' },
-                ]}
-              />
-            }
-          >
-            <HistoryFilter
-              title="Categorías"
-              allLabel="Todas"
-              noneLabel="Ninguna"
-              names={categoryNames}
-              chosen={categories}
-              onChange={setCategories}
-              className="grid grid-cols-2 gap-2 lg:grid-cols-4"
-            />
-            <hr className="my-4" />
-            <HistoryFilter
-              title="Bancos"
-              allLabel="Todos"
-              noneLabel="Ninguno"
-              names={bankNames}
-              chosen={banks}
-              onChange={setBanks}
-              className="flex gap-6"
-            />
-          </FiltersPanel>
+          <ChartToolbar
+            year={year}
+            years={years}
+            onYear={setChosenYear}
+            panels={[
+              {
+                id: 'filters',
+                title: 'Filtros',
+                summary: (
+                  <FilterSummary
+                    groups={[
+                      { names: categoryNames, chosen: categories, plural: 'categorías', none: 'Ninguna categoría' },
+                      { names: bankNames, chosen: banks, plural: 'bancos', none: 'Ningún banco' },
+                    ]}
+                  />
+                ),
+                content: (
+                  <>
+                    <HistoryFilter
+                      title="Categorías"
+                      allLabel="Todas"
+                      noneLabel="Ninguna"
+                      names={categoryNames}
+                      chosen={categories}
+                      onChange={setCategories}
+                      className="grid grid-cols-2 gap-2 lg:grid-cols-4"
+                    />
+                    <hr className="my-4" />
+                    <HistoryFilter
+                      title="Bancos"
+                      allLabel="Todos"
+                      noneLabel="Ninguno"
+                      names={bankNames}
+                      chosen={banks}
+                      onChange={setBanks}
+                      className="flex gap-6"
+                    />
+                  </>
+                ),
+              },
+              ...(customization ? [{ id: 'customization', title: 'Personalizar', content: customization }] : []),
+            ]}
+          />
           <YearTotals rows={rows} />
+          {charts.length === 0 && (
+            <p className="text-sm text-muted-foreground">No hay ningún gráfico elegido para el panel</p>
+          )}
           {shownGroups.length > 1 && <ChartNav groups={shownGroups} />}
           {shownGroups.map((group) => (
             <div key={group.id} id={group.id} className={group.className}>
               {group.charts.map((id) => (
-                <div key={id} className="contents">
+                <div key={id} className="relative">
                   {chart[id].element}
+                  {pin && <PinButton chart={id} pinned={pin.chosen.includes(id)} locked={pin.locked} onToggle={pin.onToggle} />}
                 </div>
               ))}
             </div>

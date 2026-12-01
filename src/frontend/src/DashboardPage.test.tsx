@@ -521,3 +521,40 @@ it('shows an error when the choice of charts cannot be loaded', async () => {
 
   expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar la elección de gráficos')
 })
+
+it('keeps the year, the filters and the customization in one toolbar', async () => {
+  stubChoice(defaultCharts)
+  render(<App />)
+
+  const toolbar = within(await screen.findByRole('toolbar', { name: 'Controles de los gráficos' }))
+
+  expect(toolbar.getByRole('combobox', { name: 'Año' })).toBeDefined()
+  expect(toolbar.getByRole('button', { name: 'Filtros' })).toBeDefined()
+  expect(toolbar.getByRole('button', { name: 'Personalizar' })).toBeDefined()
+})
+
+it('opens one panel at a time', async () => {
+  stubChoice(defaultCharts)
+  render(<App />)
+  const filters = await screen.findByRole('button', { name: 'Filtros' })
+  const customization = screen.getByRole('button', { name: 'Personalizar' })
+
+  fireEvent.click(filters)
+  fireEvent.click(customization)
+
+  expect(filters.getAttribute('aria-expanded')).toBe('false')
+  expect(customization.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.queryByRole('group', { name: 'Categorías' })).toBeNull()
+  expect(screen.getByRole('group', { name: 'Gráficos del panel' })).toBeDefined()
+})
+
+it('removes a chart from the dashboard from the chart itself', async () => {
+  const fetchMock = stubChoice(defaultCharts)
+  render(<App />)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Quitar del panel: Número de movimientos' }))
+
+  await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Número de movimientos' })).toBeNull())
+  expect(saves(fetchMock)).toEqual([{ charts: ['HistoryAmounts'] }])
+  expect(screen.getByRole('region', { name: 'Gasto y ganancia' })).toBeDefined()
+})

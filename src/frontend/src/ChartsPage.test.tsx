@@ -12,11 +12,25 @@ afterEach(() => {
 
 const emptyHistory = { months: [] }
 
-function stubHistory(answer: () => Response) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) => Promise.resolve(url === '/api/transactions/history' ? answer() : Response.json([]))),
-  )
+// The charts the user chose for the dashboard: what is asked for and what is answered when saving.
+interface Choice {
+  get: () => Promise<Response>
+  put: (body: unknown) => Promise<Response>
+}
+
+const defaultChoice: Choice = {
+  get: () => Promise.resolve(Response.json({ charts: ['HistoryAmounts', 'HistoryCounts'] })),
+  put: (body) => Promise.resolve(Response.json(body)),
+}
+
+function stubHistory(answer: () => Response, choice: Choice = defaultChoice) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/transactions/history') return Promise.resolve(answer())
+    if (url !== '/api/dashboard-charts') return Promise.resolve(Response.json([]))
+    return init?.method === 'PUT' ? choice.put(JSON.parse(init.body as string)) : choice.get()
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
 }
 
 // jsdom has no layout: without a size, the charts draw nothing.
@@ -59,6 +73,10 @@ async function scrollTo(region: HTMLElement) {
 type Row = Partial<MonthlyMovement> & Pick<MonthlyMovement, 'category' | 'flow'>
 
 function renderCharts(...rows: Row[]) {
+  return renderChartsWith(defaultChoice, ...rows)
+}
+
+function renderChartsWith(choice: Choice, ...rows: Row[]) {
   window.history.pushState({}, '', '/charts')
   vi.stubGlobal('ResizeObserver', SizedResizeObserver)
   vi.stubGlobal('IntersectionObserver', StubIntersectionObserver)
@@ -72,8 +90,9 @@ function renderCharts(...rows: Row[]) {
     counted: true,
     ...row,
   }))
-  stubHistory(() => Response.json({ months }))
+  const fetchMock = stubHistory(() => Response.json({ months }), choice)
   render(<App />)
+  return fetchMock
 }
 
 async function findChart(name: string) {
@@ -380,3 +399,64 @@ it.each(['Gasto por categoría', 'Movimientos por categoría'])(
     expect(ticks.map((tick) => tick.textContent)).toEqual(['Sin categoría', 'Hogar', 'Restaurantes', 'Viajes'])
   },
 )
+
+const saves = (fetchMock: ReturnType<typeof stubHistory>) =>
+  fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(init!.body as string))
+
+const balanceAndSpending: Row[] = [
+  { category: 'Salary', flow: 'Income', incoming: 1000, incomingCount: 1 },
+  { category: 'Groceries', flow: 'Spending', outgoing: 50, outgoingCount: 1 },
+]
+
+it('adds a chart to the dashboard from the chart itself', async () => {
+  const fetchMock = renderCharts(...balanceAndSpending)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Añadir al panel: Balance mensual' }))
+
+  expect(await screen.findByRole('button', { name: 'Quitar del panel: Balance mensual' })).toBeDefined()
+  expect(saves(fetchMock)).toEqual([{ charts: ['HistoryAmounts', 'HistoryCounts', 'MonthlyBalance'] }])
+})
+
+it('removes a chart from the dashboard from the chart itself', async () => {
+  const fetchMock = renderCharts(...balanceAndSpending)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Quitar del panel: Gasto y ganancia' }))
+
+  expect(await screen.findByRole('button', { name: 'Añadir al panel: Gasto y ganancia' })).toBeDefined()
+  expect(saves(fetchMock)).toEqual([{ charts: ['HistoryCounts'] }])
+})
+
+it('restores the pin and shows an error when saving fails', async () => {
+  renderChartsWith({ ...defaultChoice, put: () => Promise.resolve(new Response(null, { status: 500 })) }, ...balanceAndSpending)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Añadir al panel: Balance mensual' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar la elección de gráficos')
+  expect(screen.getByRole('button', { name: 'Añadir al panel: Balance mensual' })).toBeDefined()
+})
+
+it('allows no other change while a pin is being saved', async () => {
+  let answer: (response: Response) => void = () => {}
+  const fetchMock = renderChartsWith(
+    { ...defaultChoice, put: () => new Promise<Response>((resolve) => (answer = resolve)) },
+    ...balanceAndSpending,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Añadir al panel: Balance mensual' }))
+  const other = await screen.findByRole('button', { name: 'Añadir al panel: Reparto de gastos' })
+  await vi.waitFor(() => expect(other.getAttribute('aria-disabled')).toBe('true'))
+
+  fireEvent.click(other)
+
+  expect(saves(fetchMock)).toHaveLength(1)
+  act(() => answer(Response.json({ charts: ['HistoryAmounts', 'HistoryCounts', 'MonthlyBalance'] })))
+  await vi.waitFor(() => expect(other.getAttribute('aria-disabled')).toBe('false'))
+})
+
+it('shows the charts without pins when the choice cannot be loaded', async () => {
+  renderChartsWith({ ...defaultChoice, get: () => Promise.resolve(new Response(null, { status: 500 })) }, ...balanceAndSpending)
+
+  await findChart('Balance mensual')
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar la elección de gráficos')
+  expect(screen.queryByRole('button', { name: /panel: / })).toBeNull()
+})

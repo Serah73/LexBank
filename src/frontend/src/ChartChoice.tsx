@@ -19,7 +19,7 @@ function ChartChoice({ chosen, locked, onChoose }: Props) {
               type="checkbox"
               checked={chosen.includes(chart)}
               aria-disabled={locked}
-              onChange={() => !locked && onChoose(chart)}
+              onChange={() => onChoose(chart)}
               className="accent-primary"
             />
             {chartNames[chart]}
