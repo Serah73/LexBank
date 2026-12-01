@@ -74,7 +74,7 @@ function HistoryCharts({ year, rows }: { year: string; rows: MonthlyMovement[] }
   )
 }
 
-function HistoryPage() {
+function DashboardPage() {
   const navigate = useNavigate()
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState<HistoryLoadError | null>(null)
@@ -106,7 +106,7 @@ function HistoryPage() {
 
   return (
     <main className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Histórico</h1>
+      <h1 className="text-2xl font-semibold">Panel de control</h1>
       {error && <ErrorMessage role="alert">{historyLoadErrorMessages[error]}</ErrorMessage>}
       {history?.months.length === 0 && (
         <p className="text-sm text-muted-foreground">Todavía no hay movimientos en el histórico</p>
@@ -163,4 +163,4 @@ function HistoryPage() {
   )
 }
 
-export default HistoryPage
+export default DashboardPage

@@ -33,14 +33,14 @@ function Layout() {
           <span className="text-lg font-semibold">LexBank</span>
         </div>
         <nav className="flex flex-1 flex-col gap-1">
+          <NavLink to="/dashboard" className={linkClassName}>
+            Panel de control
+          </NavLink>
           <NavLink to="/transactions" className={linkClassName}>
             Movimientos
           </NavLink>
           <NavLink to="/summary" className={linkClassName}>
             Resumen
-          </NavLink>
-          <NavLink to="/history" className={linkClassName}>
-            Histórico
           </NavLink>
           <NavLink to="/rules" className={linkClassName}>
             Reglas

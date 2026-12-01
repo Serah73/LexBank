@@ -46,26 +46,51 @@ type Row = {
 }
 
 function renderHistory(...rows: Row[]) {
-  window.history.pushState({}, '', '/history')
+  window.history.pushState({}, '', '/dashboard')
   vi.stubGlobal('ResizeObserver', SizedResizeObserver)
   const months = rows.map((row) => ({ outgoing: 0, incoming: 0, outgoingCount: 0, incomingCount: 0, ...row }))
   stubHistory(() => Response.json({ months }))
   render(<App />)
 }
 
-it('goes to the history page with the link of the layout', async () => {
+it('goes to the dashboard with the link of the layout', async () => {
   window.history.pushState({}, '', '/rules')
   stubHistory(() => Response.json(emptyHistory))
   render(<App />)
 
-  fireEvent.click(await screen.findByRole('link', { name: 'Histórico' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Panel de control' }))
 
-  await screen.findByRole('heading', { name: 'Histórico' })
-  expect(window.location.pathname).toBe('/history')
+  await screen.findByRole('heading', { name: 'Panel de control' })
+  expect(window.location.pathname).toBe('/dashboard')
 })
 
-it('lands on the log-in page when opening the history without a session', async () => {
+it('lands on the dashboard when opening an address the app does not have', async () => {
   window.history.pushState({}, '', '/history')
+  stubHistory(() => Response.json(emptyHistory))
+
+  render(<App />)
+
+  await screen.findByRole('heading', { name: 'Panel de control' })
+  expect(window.location.pathname).toBe('/dashboard')
+})
+
+it('lists the dashboard first in the side menu, without the history', async () => {
+  window.history.pushState({}, '', '/rules')
+  stubHistory(() => Response.json(emptyHistory))
+
+  render(<App />)
+
+  await screen.findByRole('link', { name: 'Panel de control' })
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'Panel de control',
+    'Movimientos',
+    'Resumen',
+    'Reglas',
+  ])
+})
+
+it('lands on the log-in page when opening the dashboard without a session', async () => {
+  window.history.pushState({}, '', '/dashboard')
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 401 }))))
 
   render(<App />)
@@ -75,7 +100,7 @@ it('lands on the log-in page when opening the history without a session', async 
 })
 
 it('says there is nothing to show when there are no transactions', async () => {
-  window.history.pushState({}, '', '/history')
+  window.history.pushState({}, '', '/dashboard')
   stubHistory(() => Response.json(emptyHistory))
 
   render(<App />)
@@ -89,13 +114,13 @@ it.each([
   ['the answer is not a history', () => Promise.resolve(Response.json({ months: 'none' }))],
   ['the answer is empty', () => Promise.resolve(Response.json(null))],
 ])('shows an error when the history cannot be loaded because %s', async (_, answer) => {
-  window.history.pushState({}, '', '/history')
+  window.history.pushState({}, '', '/dashboard')
   vi.stubGlobal('fetch', vi.fn(answer))
 
   render(<App />)
 
   expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar el histórico')
-  expect(window.location.pathname).toBe('/history')
+  expect(window.location.pathname).toBe('/dashboard')
 })
 
 it('shows every month of the most recent year in both charts', async () => {
