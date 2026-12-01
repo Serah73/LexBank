@@ -237,14 +237,14 @@ it('shows a quick access for each chart on screen', async () => {
   renderCharts(...salaryAndGroceries)
 
   expect((await quickAccess()).getAllByRole('button').map((button) => button.textContent)).toEqual([
-    'Gasto y ganancia',
-    'Número de movimientos',
-    'Reparto de gastos',
-    'Reparto de ganancias',
-    'Gasto por categoría',
     'Balance mensual',
-    'Superávit o déficit por mes',
+    'Gasto por categoría',
+    'Gasto y ganancia',
     'Movimientos por categoría',
+    'Número de movimientos',
+    'Reparto de ganancias',
+    'Reparto de gastos',
+    'Superávit o déficit por mes',
   ])
 })
 
@@ -464,14 +464,14 @@ it('shows the charts without pins when the choice cannot be loaded', async () =>
   expect(screen.queryByRole('button', { name: /panel: / })).toBeNull()
 })
 
-it('keeps the order of the catalog whatever the order chosen for the dashboard', async () => {
+it('shows the charts alphabetically whatever the order chosen for the dashboard', async () => {
   renderChartsWith(
-    { ...defaultChoice, get: () => Promise.resolve(Response.json({ charts: ['MonthlyBalance', 'HistoryAmounts'] })) },
+    { ...defaultChoice, get: () => Promise.resolve(Response.json({ charts: ['HistoryAmounts', 'MonthlyBalance'] })) },
     ...balanceAndSpending,
   )
 
   const amounts = await screen.findByRole('region', { name: 'Gasto y ganancia' })
   const balance = await screen.findByRole('region', { name: 'Balance mensual' })
 
-  expect(amounts.compareDocumentPosition(balance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(balance.compareDocumentPosition(amounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

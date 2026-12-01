@@ -410,13 +410,16 @@ const spendingAndIncome: Row[] = [
 ]
 
 // Answers the history and the charts the user chose; every save is kept to be answered by the test.
-function stubChoice(charts: string[] | Promise<Response>, save: (body: unknown) => Promise<Response> = (body) =>
-  Promise.resolve(Response.json(body))) {
+function stubChoice(
+  charts: string[] | Promise<Response>,
+  save: (body: unknown) => Promise<Response> = (body) => Promise.resolve(Response.json(body)),
+  months: Row[] = spendingAndIncome,
+) {
   window.history.pushState({}, '', '/dashboard')
   vi.stubGlobal('ResizeObserver', SizedResizeObserver)
   vi.stubGlobal('IntersectionObserver', NoIntersectionObserver)
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-    if (url === '/api/transactions/history') return Promise.resolve(Response.json({ months: spendingAndIncome }))
+    if (url === '/api/transactions/history') return Promise.resolve(Response.json({ months }))
     if (url !== '/api/dashboard-charts') return Promise.resolve(Response.json([]))
     if (init?.method === 'PUT') return save(JSON.parse(init.body as string))
     return Array.isArray(charts) ? Promise.resolve(Response.json({ charts })) : charts
@@ -656,4 +659,27 @@ it('restores the previous order and shows an error when saving the order fails',
 
   expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar la elección de gráficos')
   expect(orderOf(order)).toEqual(['Gasto y ganancia', 'Número de movimientos'])
+})
+
+it('says the chosen charts have nothing to show when the filters leave them without data', async () => {
+  stubChoice(['MonthlyBalance'])
+  render(<App />)
+  await screen.findByRole('region', { name: 'Balance mensual' })
+  fireEvent.click(screen.getByRole('button', { name: 'Filtros' }))
+
+  fireEvent.click(within(screen.getByRole('group', { name: 'Categorías' })).getByRole('button', { name: 'Ninguna' }))
+
+  await screen.findByText('Ninguno de los gráficos elegidos tiene datos con los filtros actuales')
+  expect(screen.queryByRole('region', { name: 'Balance mensual' })).toBeNull()
+})
+
+it('lets the user choose charts before there are any movements', async () => {
+  stubChoice(defaultCharts, undefined, [])
+  render(<App />)
+
+  await screen.findByText('Todavía no hay movimientos en el histórico')
+  fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }))
+
+  expect(screen.getByRole('group', { name: 'Gráficos del panel' })).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'Filtros' })).toBeNull()
 })

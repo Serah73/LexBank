@@ -145,8 +145,51 @@ function ChartBoard({ charts, customization, pin }: Props) {
     MonthlyDifference: { shown: balance.length > 0, element: <MonthlyDifferenceChart months={balance} /> },
     CategoryCount: { shown: counts.length > 0, element: <CategoryCountChart counts={counts} /> },
   }
-  // In the order given: the catalog on the charts page, the user's on the dashboard.
+  // In the order given: alphabetical on the charts page, the user's on the dashboard.
   const shownCharts = charts.filter((id) => chart[id].shown)
+
+  const panels = [
+    ...(year
+      ? [
+          {
+            id: 'filters',
+            title: 'Filtros',
+            summary: (
+              <FilterSummary
+                groups={[
+                  { names: categoryNames, chosen: categories, plural: 'categorías', none: 'Ninguna categoría' },
+                  { names: bankNames, chosen: banks, plural: 'bancos', none: 'Ningún banco' },
+                ]}
+              />
+            ),
+            content: (
+              <>
+                <HistoryFilter
+                  title="Categorías"
+                  allLabel="Todas"
+                  noneLabel="Ninguna"
+                  names={categoryNames}
+                  chosen={categories}
+                  onChange={setCategories}
+                  className="grid grid-cols-2 gap-2 lg:grid-cols-4"
+                />
+                <hr className="my-4" />
+                <HistoryFilter
+                  title="Bancos"
+                  allLabel="Todos"
+                  noneLabel="Ninguno"
+                  names={bankNames}
+                  chosen={banks}
+                  onChange={setBanks}
+                  className="flex gap-6"
+                />
+              </>
+            ),
+          }
+        ]
+      : []),
+    ...(customization ? [{ id: 'customization', title: 'Personalizar', content: customization }] : []),
+  ]
 
   return (
     <>
@@ -154,54 +197,15 @@ function ChartBoard({ charts, customization, pin }: Props) {
       {history?.months.length === 0 && (
         <p className="text-sm text-muted-foreground">Todavía no hay movimientos en el histórico</p>
       )}
+      {history && panels.length > 0 && <ChartToolbar year={year} years={years} onYear={setChosenYear} panels={panels} />}
       {year && (
         <>
-          <ChartToolbar
-            year={year}
-            years={years}
-            onYear={setChosenYear}
-            panels={[
-              {
-                id: 'filters',
-                title: 'Filtros',
-                summary: (
-                  <FilterSummary
-                    groups={[
-                      { names: categoryNames, chosen: categories, plural: 'categorías', none: 'Ninguna categoría' },
-                      { names: bankNames, chosen: banks, plural: 'bancos', none: 'Ningún banco' },
-                    ]}
-                  />
-                ),
-                content: (
-                  <>
-                    <HistoryFilter
-                      title="Categorías"
-                      allLabel="Todas"
-                      noneLabel="Ninguna"
-                      names={categoryNames}
-                      chosen={categories}
-                      onChange={setCategories}
-                      className="grid grid-cols-2 gap-2 lg:grid-cols-4"
-                    />
-                    <hr className="my-4" />
-                    <HistoryFilter
-                      title="Bancos"
-                      allLabel="Todos"
-                      noneLabel="Ninguno"
-                      names={bankNames}
-                      chosen={banks}
-                      onChange={setBanks}
-                      className="flex gap-6"
-                    />
-                  </>
-                ),
-              },
-              ...(customization ? [{ id: 'customization', title: 'Personalizar', content: customization }] : []),
-            ]}
-          />
           <YearTotals rows={rows} />
           {charts.length === 0 && (
             <p className="text-sm text-muted-foreground">No hay ningún gráfico elegido para el panel</p>
+          )}
+          {charts.length > 0 && shownCharts.length === 0 && (
+            <p className="text-sm text-muted-foreground">Ninguno de los gráficos elegidos tiene datos con los filtros actuales</p>
           )}
           {shownCharts.length > 1 && (
             <ChartNav groups={shownCharts.map((id) => ({ id: `chart-${id}`, label: chartNames[id] }))} />

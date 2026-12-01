@@ -12,7 +12,8 @@ interface Panel {
 }
 
 interface Props {
-  year: string
+  // Without movements there is no year to choose.
+  year?: string
   years: string[]
   onYear: (year: string) => void
   panels: Panel[]
@@ -26,18 +27,20 @@ function ChartToolbar({ year, years, onYear, panels }: Props) {
   return (
     <div className="sticky top-0 z-20 flex flex-col gap-3 bg-background py-2">
       <div role="toolbar" aria-label="Controles de los gráficos" className="flex flex-wrap items-center gap-4">
-        <label className="flex items-center gap-2 text-sm">
-          Año
-          <select
-            value={year}
-            onChange={(event) => onYear(event.target.value)}
-            className="rounded-md border border-input bg-card px-2 py-1"
-          >
-            {years.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-        </label>
+        {year && (
+          <label className="flex items-center gap-2 text-sm">
+            Año
+            <select
+              value={year}
+              onChange={(event) => onYear(event.target.value)}
+              className="rounded-md border border-input bg-card px-2 py-1"
+            >
+              {years.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {panels.map((panel) => (
           <button
             key={panel.id}
