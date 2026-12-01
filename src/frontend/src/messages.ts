@@ -39,8 +39,6 @@ export type StatementError = 'UnsupportedStatement' | 'ProcessingFailed'
 
 export type SignUpError = 'EmailAlreadyRegistered' | 'InvalidEmail' | 'InvalidPassword' | 'SignUpFailed'
 
-export type SummaryLoadError = 'SummaryLoadFailed'
-
 export type HistoryLoadError = 'HistoryLoadFailed'
 
 export type CorrectionError = 'CorrectionFailed'
@@ -160,10 +158,6 @@ export type RulesLoadError = 'RulesLoadFailed'
 
 export const rulesLoadErrorMessages: Record<RulesLoadError, string> = {
   RulesLoadFailed: 'No se pudieron cargar las reglas',
-}
-
-export const summaryLoadErrorMessages: Record<SummaryLoadError, string> = {
-  SummaryLoadFailed: 'No se pudo cargar el resumen',
 }
 
 export const historyLoadErrorMessages: Record<HistoryLoadError, string> = {

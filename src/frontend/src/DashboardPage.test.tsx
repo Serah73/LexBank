@@ -84,7 +84,7 @@ it('lists the dashboard first in the side menu, without the history', async () =
   expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
     'Panel de control',
     'Movimientos',
-    'Resumen',
+    'Gráficos',
     'Reglas',
   ])
 })

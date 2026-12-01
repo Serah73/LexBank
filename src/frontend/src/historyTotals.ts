@@ -1,6 +1,8 @@
 import { formatMonth } from './format'
 import type { Bank, Category } from './messages'
 
+export type Flow = 'Income' | 'Spending' | 'OwnAccounts'
+
 export interface MonthlyMovement {
   month: string
   category: Category
@@ -9,6 +11,8 @@ export interface MonthlyMovement {
   incoming: number
   outgoingCount: number
   incomingCount: number
+  flow: Flow
+  counted: boolean
 }
 
 export function addUp(rows: MonthlyMovement[]) {

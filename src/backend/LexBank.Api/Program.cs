@@ -21,7 +21,6 @@ builder.Services.AddScoped<UploadStatement>();
 builder.Services.AddScoped<CorrectCategory>();
 builder.Services.AddScoped<ApplyRules>();
 builder.Services.AddScoped<GetAccuracy>();
-builder.Services.AddScoped<GetSummary>();
 builder.Services.AddScoped<GetHistory>();
 builder.Services.AddScoped<CreateRule>();
 builder.Services.AddScoped<ChangeRuleCategory>();
@@ -100,9 +99,6 @@ app.MapGet("/api/transactions", async (ClaimsPrincipal user, ITransactionReposit
 
 app.MapGet("/api/transactions/accuracy", async (ClaimsPrincipal user, GetAccuracy getAccuracy) =>
     Results.Ok(await getAccuracy.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!))).RequireAuthorization();
-
-app.MapGet("/api/transactions/summary", async (ClaimsPrincipal user, GetSummary getSummary) =>
-    Results.Ok(await getSummary.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!))).RequireAuthorization();
 
 app.MapGet("/api/transactions/history", async (ClaimsPrincipal user, GetHistory getHistory) =>
     Results.Ok(await getHistory.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!))).RequireAuthorization();

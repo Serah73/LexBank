@@ -33,6 +33,8 @@ public class HistoryEndpointTests : IDisposable
         Assert.Equal(1, rows[0].GetProperty("outgoingCount").GetInt32());
         Assert.Equal(50m, rows[1].GetProperty("incoming").GetDecimal());
         Assert.Equal(1, rows[1].GetProperty("incomingCount").GetInt32());
+        Assert.Equal(["Spending", "Income"], rows.Select(r => r.GetProperty("flow").GetString()));
+        Assert.All(rows, r => Assert.True(r.GetProperty("counted").GetBoolean()));
     }
 
     [Fact]

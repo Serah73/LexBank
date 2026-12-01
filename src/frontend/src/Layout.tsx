@@ -39,8 +39,8 @@ function Layout() {
           <NavLink to="/transactions" className={linkClassName}>
             Movimientos
           </NavLink>
-          <NavLink to="/summary" className={linkClassName}>
-            Resumen
+          <NavLink to="/charts" className={linkClassName}>
+            Gráficos
           </NavLink>
           <NavLink to="/rules" className={linkClassName}>
             Reglas
