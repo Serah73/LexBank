@@ -37,12 +37,12 @@ const initialCategories: Category[] = (Object.keys(categoryNames) as Category[])
 
 // The groups of charts, in the order of the page; each one is a wrapper the quick access scrolls to.
 const groups: { id: string; label: string; className: string; charts: ChartId[] }[] = [
-  { id: 'group-history', label: 'Evolución del año', className: 'flex flex-col gap-4', charts: ['history-amounts', 'history-counts'] },
-  { id: 'group-share', label: 'Reparto', className: 'grid gap-4 xl:grid-cols-2', charts: ['spending-share', 'gain-share'] },
-  { id: 'group-spending', label: 'Gasto por categoría', className: '', charts: ['spending-by-category'] },
+  { id: 'group-history', label: 'Evolución del año', className: 'flex flex-col gap-4', charts: ['HistoryAmounts', 'HistoryCounts'] },
+  { id: 'group-share', label: 'Reparto', className: 'grid gap-4 xl:grid-cols-2', charts: ['SpendingShare', 'GainShare'] },
+  { id: 'group-spending', label: 'Gasto por categoría', className: '', charts: ['SpendingByCategory'] },
   // Both read by month: side by side when the window is wide enough.
-  { id: 'group-monthly', label: 'Balance por mes', className: 'grid gap-4 xl:grid-cols-2', charts: ['monthly-balance', 'monthly-difference'] },
-  { id: 'group-count', label: 'Movimientos por categoría', className: '', charts: ['category-count'] },
+  { id: 'group-monthly', label: 'Balance por mes', className: 'grid gap-4 xl:grid-cols-2', charts: ['MonthlyBalance', 'MonthlyDifference'] },
+  { id: 'group-count', label: 'Movimientos por categoría', className: '', charts: ['CategoryCount'] },
 ]
 
 function YearTotals({ rows }: { rows: MonthlyMovement[] }) {
@@ -108,7 +108,7 @@ function ChartBoard({ charts }: { charts: ChartId[] }) {
   const balance = monthlyBalance(rows)
   const counts = countByCategory(rows)
   const chart: Record<ChartId, { shown: boolean; element: ReactNode }> = {
-    'history-amounts': {
+    HistoryAmounts: {
       shown: true,
       element: (
         <HistoryChart
@@ -119,7 +119,7 @@ function ChartBoard({ charts }: { charts: ChartId[] }) {
         />
       ),
     },
-    'history-counts': {
+    HistoryCounts: {
       shown: true,
       element: (
         <HistoryChart
@@ -130,18 +130,18 @@ function ChartBoard({ charts }: { charts: ChartId[] }) {
         />
       ),
     },
-    'spending-share': {
+    SpendingShare: {
       shown: share.spending.length > 0,
       element: <CategoryShareChart id="spending-share" title="Reparto de gastos" share={share.spending} />,
     },
-    'gain-share': {
+    GainShare: {
       shown: share.gain.length > 0,
       element: <CategoryShareChart id="gain-share" title="Reparto de ganancias" share={share.gain} />,
     },
-    'spending-by-category': { shown: spending.length > 0, element: <SpendingByCategoryChart spending={spending} /> },
-    'monthly-balance': { shown: balance.length > 0, element: <MonthlyBalanceChart months={balance} /> },
-    'monthly-difference': { shown: balance.length > 0, element: <MonthlyDifferenceChart months={balance} /> },
-    'category-count': { shown: counts.length > 0, element: <CategoryCountChart counts={counts} /> },
+    SpendingByCategory: { shown: spending.length > 0, element: <SpendingByCategoryChart spending={spending} /> },
+    MonthlyBalance: { shown: balance.length > 0, element: <MonthlyBalanceChart months={balance} /> },
+    MonthlyDifference: { shown: balance.length > 0, element: <MonthlyDifferenceChart months={balance} /> },
+    CategoryCount: { shown: counts.length > 0, element: <CategoryCountChart counts={counts} /> },
   }
   const shownGroups = groups
     .map((group) => ({ ...group, charts: group.charts.filter((id) => charts.includes(id) && chart[id].shown) }))
@@ -168,6 +168,7 @@ function ChartBoard({ charts }: { charts: ChartId[] }) {
             </select>
           </label>
           <FiltersPanel
+            title="Filtros"
             summary={
               <FilterSummary
                 groups={[

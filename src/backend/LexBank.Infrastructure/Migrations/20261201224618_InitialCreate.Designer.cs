@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace LexBank.Infrastructure.Migrations
 {
     [DbContext(typeof(LexBankDbContext))]
-    [Migration("20261129130355_InitialCreate")]
+    [Migration("20261201224618_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -857,6 +857,10 @@ namespace LexBank.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DashboardCharts")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("Email")
                         .IsRequired()

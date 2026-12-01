@@ -1,3 +1,5 @@
+import type { ChartId } from './chartIds'
+
 export type FailedRowReason = 'InvalidDate' | 'InvalidAmount' | 'InvalidBalance'
 
 export type Bank = 'Ruralvia' | 'Revolut'
@@ -40,6 +42,8 @@ export type StatementError = 'UnsupportedStatement' | 'ProcessingFailed'
 export type SignUpError = 'EmailAlreadyRegistered' | 'InvalidEmail' | 'InvalidPassword' | 'SignUpFailed'
 
 export type HistoryLoadError = 'HistoryLoadFailed'
+
+export type DashboardChartsError = 'DashboardChartsLoadFailed' | 'DashboardChartsSaveFailed'
 
 export type CorrectionError = 'CorrectionFailed'
 
@@ -158,6 +162,22 @@ export type RulesLoadError = 'RulesLoadFailed'
 
 export const rulesLoadErrorMessages: Record<RulesLoadError, string> = {
   RulesLoadFailed: 'No se pudieron cargar las reglas',
+}
+
+export const dashboardChartsErrorMessages: Record<DashboardChartsError, string> = {
+  DashboardChartsLoadFailed: 'No se pudo cargar la elección de gráficos',
+  DashboardChartsSaveFailed: 'No se pudo guardar la elección de gráficos',
+}
+
+export const chartNames: Record<ChartId, string> = {
+  HistoryAmounts: 'Gasto y ganancia',
+  HistoryCounts: 'Número de movimientos',
+  SpendingShare: 'Reparto de gastos',
+  GainShare: 'Reparto de ganancias',
+  SpendingByCategory: 'Gasto por categoría',
+  MonthlyBalance: 'Balance mensual',
+  MonthlyDifference: 'Superávit o déficit por mes',
+  CategoryCount: 'Movimientos por categoría',
 }
 
 export const historyLoadErrorMessages: Record<HistoryLoadError, string> = {

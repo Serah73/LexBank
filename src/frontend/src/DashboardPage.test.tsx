@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { bankNames, categoryNames } from './messages'
@@ -15,10 +15,21 @@ const bankTotal = Object.keys(bankNames).length
 
 const emptyHistory = { months: [] }
 
-function stubHistory(answer: () => Response) {
+const defaultCharts = ['HistoryAmounts', 'HistoryCounts']
+
+// Each request gets its own answer: the dashboard asks for the history and for the charts the user chose.
+function stubHistory(answer: () => Response | Promise<Response>) {
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string) => Promise.resolve(url === '/api/transactions/history' ? answer() : Response.json([]))),
+    vi.fn((url: string) =>
+      Promise.resolve(
+        url === '/api/transactions/history'
+          ? answer()
+          : url === '/api/dashboard-charts'
+            ? Response.json({ charts: defaultCharts })
+            : Response.json([]),
+      ),
+    ),
   )
 }
 
@@ -43,6 +54,8 @@ type Row = {
   incoming?: number
   outgoingCount?: number
   incomingCount?: number
+  flow?: string
+  counted?: boolean
 }
 
 function renderHistory(...rows: Row[]) {
@@ -115,7 +128,7 @@ it.each([
   ['the answer is empty', () => Promise.resolve(Response.json(null))],
 ])('shows an error when the history cannot be loaded because %s', async (_, answer) => {
   window.history.pushState({}, '', '/dashboard')
-  vi.stubGlobal('fetch', vi.fn(answer))
+  stubHistory(answer)
 
   render(<App />)
 
@@ -382,4 +395,129 @@ it('announces the notice of an empty month to screen readers', async () => {
   const notice = await chart.findByRole('status')
   expect(notice.textContent).toContain('Sin movimientos con los filtros elegidos')
   expect(notice.getAttribute('aria-live')).toBe('assertive')
+})
+
+const spendingAndIncome: Row[] = [
+  { month: '2026-01-01', category: 'Salary', bank: 'Ruralvia', incoming: 1500, incomingCount: 1, flow: 'Income', counted: true },
+  { month: '2026-01-01', category: 'Home', bank: 'Ruralvia', outgoing: 600, outgoingCount: 1, flow: 'Spending', counted: true },
+]
+
+// Answers the history and the charts the user chose; every save is kept to be answered by the test.
+function stubChoice(charts: string[] | Promise<Response>, save: (body: unknown) => Promise<Response> = (body) =>
+  Promise.resolve(Response.json(body))) {
+  window.history.pushState({}, '', '/dashboard')
+  vi.stubGlobal('ResizeObserver', SizedResizeObserver)
+  // Several groups of charts show a quick access, which watches what is on screen.
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/transactions/history') return Promise.resolve(Response.json({ months: spendingAndIncome }))
+    if (url !== '/api/dashboard-charts') return Promise.resolve(Response.json([]))
+    if (init?.method === 'PUT') return save(JSON.parse(init.body as string))
+    return Array.isArray(charts) ? Promise.resolve(Response.json({ charts })) : charts
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const saves = (fetchMock: ReturnType<typeof stubChoice>) =>
+  fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(init!.body as string))
+
+async function openCustomization() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Personalizar' }))
+  return within(screen.getByRole('group', { name: 'Gráficos del panel' }))
+}
+
+it('shows only the charts chosen for the dashboard', async () => {
+  stubChoice(['MonthlyBalance'])
+
+  render(<App />)
+
+  await screen.findByRole('region', { name: 'Balance mensual' })
+  for (const name of ['Gasto y ganancia', 'Número de movimientos', 'Gasto por categoría']) {
+    expect(screen.queryByRole('region', { name })).toBeNull()
+  }
+})
+
+it('lists every chart in the customization alphabetically, the shown ones checked', async () => {
+  stubChoice(defaultCharts)
+  render(<App />)
+
+  const charts = (await openCustomization()).getAllByRole('checkbox') as HTMLInputElement[]
+
+  expect(charts.map((box) => box.labels?.[0].textContent)).toEqual([
+    'Balance mensual',
+    'Gasto por categoría',
+    'Gasto y ganancia',
+    'Movimientos por categoría',
+    'Número de movimientos',
+    'Reparto de ganancias',
+    'Reparto de gastos',
+    'Superávit o déficit por mes',
+  ])
+  expect(charts.filter((box) => box.checked).map((box) => box.labels?.[0].textContent)).toEqual([
+    'Gasto y ganancia',
+    'Número de movimientos',
+  ])
+})
+
+it('saves the choice as soon as a chart is checked or unchecked', async () => {
+  const fetchMock = stubChoice(defaultCharts)
+  render(<App />)
+  const customization = await openCustomization()
+
+  fireEvent.click(customization.getByRole('checkbox', { name: 'Balance mensual' }))
+
+  await screen.findByRole('region', { name: 'Balance mensual' })
+  expect(saves(fetchMock)).toEqual([{ charts: ['HistoryAmounts', 'HistoryCounts', 'MonthlyBalance'] }])
+  await vi.waitFor(() => expect(customization.getByRole('checkbox', { name: 'Gasto y ganancia' }).getAttribute('aria-disabled')).toBe('false'))
+
+  fireEvent.click(customization.getByRole('checkbox', { name: 'Gasto y ganancia' }))
+
+  await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Gasto y ganancia' })).toBeNull())
+  expect(saves(fetchMock).at(-1)).toEqual({ charts: ['HistoryCounts', 'MonthlyBalance'] })
+})
+
+it('allows no other change while a choice is being saved', async () => {
+  let answer: (response: Response) => void = () => {}
+  const fetchMock = stubChoice(defaultCharts, () => new Promise<Response>((resolve) => (answer = resolve)))
+  render(<App />)
+  const customization = await openCustomization()
+  fireEvent.click(customization.getByRole('checkbox', { name: 'Balance mensual' }))
+
+  await vi.waitFor(() => expect(customization.getByRole('checkbox', { name: 'Reparto de gastos' }).getAttribute('aria-disabled')).toBe('true'))
+  fireEvent.click(customization.getByRole('checkbox', { name: 'Reparto de gastos' }))
+
+  expect(saves(fetchMock)).toHaveLength(1)
+  expect((customization.getByRole('checkbox', { name: 'Reparto de gastos' }) as HTMLInputElement).checked).toBe(false)
+  act(() => answer(Response.json({ charts: ['HistoryAmounts', 'HistoryCounts', 'MonthlyBalance'] })))
+  await vi.waitFor(() => expect(customization.getByRole('checkbox', { name: 'Reparto de gastos' }).getAttribute('aria-disabled')).toBe('false'))
+})
+
+it('restores the previous choice and shows an error when saving fails', async () => {
+  stubChoice(defaultCharts, () => Promise.resolve(new Response(null, { status: 500 })))
+  render(<App />)
+  const customization = await openCustomization()
+
+  fireEvent.click(customization.getByRole('checkbox', { name: 'Balance mensual' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar la elección de gráficos')
+  expect((customization.getByRole('checkbox', { name: 'Balance mensual' }) as HTMLInputElement).checked).toBe(false)
+  expect(screen.queryByRole('region', { name: 'Balance mensual' })).toBeNull()
+})
+
+it('says no chart is chosen when the choice is empty', async () => {
+  stubChoice([])
+
+  render(<App />)
+
+  await screen.findByText('No hay ningún gráfico elegido para el panel')
+  expect(screen.getByRole('button', { name: 'Personalizar' })).toBeTruthy()
+})
+
+it('shows an error when the choice of charts cannot be loaded', async () => {
+  stubChoice(Promise.resolve(new Response(null, { status: 500 })))
+
+  render(<App />)
+
+  expect((await screen.findByRole('alert')).textContent).toBe('No se pudo cargar la elección de gráficos')
 })
