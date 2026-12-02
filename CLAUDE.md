@@ -55,5 +55,6 @@ Run from the repository root (single solution, `LexBank.sln`):
 - `dotnet build`
 - `dotnet test`
 - `./run.sh` (Git Bash): installs the frontend dependencies, starts the API and the frontend together and opens the browser; Ctrl+C stops both
+- `./generate-statement.sh --bank <ruralvia|revolut> [--seed <n>] [name]` (Git Bash): writes an invented statement of 80 days and at least 80 movements to `data/`, never replacing a file, and prints the seed used (`--help` lists the options)
 
 Area-specific commands and conventions are in `src/backend/CLAUDE.md` and `src/frontend/CLAUDE.md`.
