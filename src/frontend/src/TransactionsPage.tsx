@@ -245,6 +245,7 @@ function TransactionsPage() {
             <RuleOfferForm
               key={`${offer.id}-${offer.category}`}
               offer={offer}
+              onSaved={handleApplyRules}
               onClose={() => setOffer((current) => (current === offer ? null : current))}
             />
           )}

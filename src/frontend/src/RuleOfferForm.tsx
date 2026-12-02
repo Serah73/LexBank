@@ -27,7 +27,16 @@ function isRule(value: unknown): value is Rule {
   return typeof rule?.id === 'number' && Object.hasOwn(categoryNames, rule.category)
 }
 
-function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => void }) {
+function RuleOfferForm({
+  offer,
+  onClose,
+  onSaved,
+}: {
+  offer: RuleOffer
+  onClose: () => void
+  // Called when the rule is saved; the offer stays open until it resolves.
+  onSaved: () => Promise<void>
+}) {
   const [pattern, setPattern] = useState(() => suggestPattern(offer.description))
   const [ruleError, setRuleError] = useState<RuleError | null>(null)
   const [existing, setExisting] = useState<Rule | null>(null)
@@ -55,8 +64,10 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: offer.category }),
       })
-      if (response.ok) close()
-      else setRuleError((await response.json())?.error === 'RuleLimitReached' ? 'RuleLimitReached' : 'RuleUpdateFailed')
+      if (response.ok) {
+        await onSaved()
+        close()
+      } else setRuleError((await response.json())?.error === 'RuleLimitReached' ? 'RuleLimitReached' : 'RuleUpdateFailed')
     } catch {
       setRuleError('RuleUpdateFailed')
     }
@@ -81,10 +92,15 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       setSending(false)
       return
     }
-    setSending(false)
 
-    if (response.ok) close()
-    else if (result?.error === 'RuleAlreadyExists' && isRule(result.rule) && result.rule.category !== offer.category)
+    // The offer stays locked until the rules are applied and shown.
+    if (response.ok) {
+      await onSaved()
+      close()
+      return
+    }
+    setSending(false)
+    if (result?.error === 'RuleAlreadyExists' && isRule(result.rule) && result.rule.category !== offer.category)
       setExisting(result.rule)
     else setRuleError(Object.hasOwn(ruleErrorMessages, result?.error) ? result.error : 'RuleCreationFailed')
   }

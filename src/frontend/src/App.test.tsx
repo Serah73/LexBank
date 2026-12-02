@@ -817,6 +817,34 @@ it('closes the offer without creating anything when declined', async () => {
   expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/rules' && init?.method === 'POST')).toBe(false)
 })
 
+it('applies the rules after creating a rule, says how many transactions changed and marks them as updated', async () => {
+  let applied = false
+  const corrected = storedTransaction({ id: 7, description: 'TJ-MERCADONA FINCA', category: 'Restaurants', corrected: true })
+  const other = (category: string) => storedTransaction({ id: 8, description: 'TJ-MERCADONA CENTRO', category })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/rules' && init?.method === 'POST') return Promise.resolve(Response.json({}, { status: 201 }))
+      if (url === '/api/transactions/apply-rules' && init?.method === 'POST') {
+        applied = true
+        return Promise.resolve(Response.json({ changed: 1, changedIds: [8], accuracy: { hits: 2, total: 2 } }))
+      }
+      if (init?.method === 'PUT') return Promise.resolve(Response.json({ transaction: corrected }))
+      return Promise.resolve(Response.json([applied ? corrected : { ...corrected, category: 'Groceries', corrected: false }, other(applied ? 'Restaurants' : 'Groceries')]))
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants')
+  fireEvent.click(within(await ruleForm()).getByRole('button', { name: 'Crear regla' }))
+
+  expect((await screen.findByRole('status')).textContent).toBe('Reglas aplicadas: 1 movimiento cambió de categoría')
+  expect((await screen.findAllByText('Actualizada')).length).toBe(1)
+  expect(
+    (screen.getByRole('combobox', { name: 'Categoría de TJ-MERCADONA CENTRO' }) as HTMLSelectElement).value,
+  ).toBe('Restaurants')
+  expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
+})
+
 async function submitRule(createRule: () => Promise<Response>) {
   stubRules(createRule)
   render(<App />)
@@ -1301,8 +1329,31 @@ it('updates the accuracy from the apply rules response without asking for it aga
   expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transactions/accuracy')).toHaveLength(1)
 })
 
+it('updates the accuracy from the apply rules response after creating a rule, without asking for it again', async () => {
+  const stored = [storedTransaction({ description: 'TJ-MERCADONA FINCA' })]
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/rules' && init?.method === 'POST') return Promise.resolve(Response.json({}, { status: 201 }))
+    if (url === '/api/transactions/apply-rules')
+      return Promise.resolve(Response.json({ changed: 0, changedIds: [], accuracy: { hits: 2, total: 2 } }))
+    if (init?.method === 'PUT')
+      return Promise.resolve(
+        Response.json({ transaction: { ...stored[0], category: 'Restaurants', corrected: true }, accuracy: { hits: 1, total: 2 } }),
+      )
+    return Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 2 } : stored))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<App />)
+  await correctTo('Restaurants')
+  await screen.findByText('Aciertos del motor: 50 % (1 de 2)')
+
+  fireEvent.click(within(await ruleForm()).getByRole('button', { name: 'Crear regla' }))
+
+  expect(await screen.findByText('Aciertos del motor: 100 % (2 de 2)')).toBeTruthy()
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transactions/accuracy')).toHaveLength(1)
+})
+
 it.each([
-  ['cutting a word', `${'PALABRA '.repeat(12)}SUPERMERCADO`, 'PALABRA '.repeat(12).trim()],
+  ['cutting a word',`${'PALABRA '.repeat(12)}SUPERMERCADO`, 'PALABRA '.repeat(12).trim()],
   ['ending a word at the limit', `${'A'.repeat(94)} FINCA MADRID`, `${'A'.repeat(94)} FINCA`],
 ])('suggests a pattern of at most 100 characters made of whole words when %s', async (_case, description, expected) => {
   stubRules(() => Promise.reject(new Error('no rule expected')), [storedTransaction({ description })])
