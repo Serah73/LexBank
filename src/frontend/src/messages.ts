@@ -158,6 +158,13 @@ export function describeAppliedRules(changed: number): string {
   return `Reglas aplicadas: ${changed} ${result} de categoría`
 }
 
+// After a rule is saved, no change is the usual case: it reads as a confirmation, not as a failure.
+export function describeAppliedAfterRule(changed: number): string {
+  return changed === 0
+    ? 'Regla guardada: ningún otro movimiento coincide, se aplicará a las próximas importaciones'
+    : describeAppliedRules(changed)
+}
+
 export type RulesLoadError = 'RulesLoadFailed'
 
 export const rulesLoadErrorMessages: Record<RulesLoadError, string> = {
