@@ -1377,6 +1377,7 @@ it('says the rule will apply to future imports when creating it changes no trans
 
 it.each([
   ['cutting a word',`${'PALABRA '.repeat(12)}SUPERMERCADO`, 'PALABRA '.repeat(12).trim()],
+  ['cutting a word that follows a sign', `${'PALABRA '.repeat(11)}TJ-SUPERMERCADO`, `${'PALABRA '.repeat(11)}TJ`],
   ['ending a word at the limit', `${'A'.repeat(94)} FINCA MADRID`, `${'A'.repeat(94)} FINCA`],
 ])('suggests a pattern of at most 100 characters made of whole words when %s', async (_case, description, expected) => {
   stubRules(() => Promise.reject(new Error('no rule expected')), [storedTransaction({ description })])
@@ -1887,6 +1888,41 @@ it('applies the rules after replacing the category of a rule and shows the repla
 
 // A correction is saved when the page lets the user act again.
 const waitForSaved = () => waitFor(() => expectOtherActions(true))
+
+it.each([
+  ['creating a rule', 'create'],
+  ['replacing a category', 'replace'],
+])('closes the offer and says the rule was saved but not applied when applying fails after %s', async (_case, action) => {
+  const stored = [storedTransaction({ id: 7, description: 'TJ-MERCADONA FINCA' })]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/rules' && init?.method === 'POST')
+        return Promise.resolve(
+          action === 'create'
+            ? Response.json({}, { status: 201 })
+            : Response.json({ error: 'RuleAlreadyExists', rule: existingRule }, { status: 409 }),
+        )
+      if (url === '/api/rules/7/category') return Promise.resolve(Response.json({ ...existingRule, category: 'Restaurants' }))
+      if (url === '/api/transactions/apply-rules') return Promise.resolve(new Response(null, { status: 500 }))
+      if (init?.method === 'PUT')
+        return Promise.resolve(Response.json({ transaction: { ...stored[0], category: 'Restaurants', corrected: true } }))
+      return Promise.resolve(Response.json(stored))
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants')
+  const form = within(await ruleForm())
+
+  fireEvent.click(form.getByRole('button', { name: 'Crear regla' }))
+  if (action === 'replace') fireEvent.click(await form.findByRole('button', { name: 'Reemplazar' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'La regla se guardó, pero no se pudo aplicar: usa «Aplicar reglas»',
+  )
+  expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
+  await waitFor(() => expectOtherActions(true))
+})
 
 // An answer the test sends when it wants to.
 function held() {

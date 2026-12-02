@@ -39,6 +39,15 @@ interface Marks {
   ids: number[]
 }
 
+// What an application of the rules says once it ends, according to what started it.
+interface AfterApplying {
+  describe: (changed: number) => string
+  failure: ApplyRulesError
+}
+
+const fromButton: AfterApplying = { describe: describeAppliedRules, failure: 'ApplyRulesFailed' }
+const afterRule: AfterApplying = { describe: describeAppliedAfterRule, failure: 'RuleNotApplied' }
+
 const noMarks: Marks = { label: 'Actualizada', ids: [] }
 
 // Resolves to null when there is no session (the API answers 401).
@@ -189,13 +198,13 @@ function TransactionsPage() {
     setBusy(false)
   }
 
-  async function handleApplyRules(describe = describeAppliedRules) {
+  async function handleApplyRules(after: AfterApplying = fromButton) {
     setBusy(true)
-    await applyRules(describe)
+    await applyRules(after)
     setBusy(false)
   }
 
-  async function applyRules(describe: (changed: number) => string) {
+  async function applyRules({ describe, failure }: AfterApplying) {
     setApplied(null)
     setMarks(noMarks)
     setApplyError(null)
@@ -209,7 +218,7 @@ function TransactionsPage() {
       changedIds = Array.isArray(result.changedIds) ? result.changedIds : []
       setAccuracy(toAccuracy(result.accuracy))
     } catch {
-      setApplyError('ApplyRulesFailed')
+      setApplyError(failure)
       return
     }
     await reloadTransactions({ label: 'Actualizada', ids: changedIds })
@@ -247,7 +256,7 @@ function TransactionsPage() {
               offer={offer}
               busy={busy}
               onBusyChange={setBusy}
-              onSaved={() => handleApplyRules(describeAppliedAfterRule)}
+              onSaved={() => handleApplyRules(afterRule)}
               onClose={() => setOffer((current) => (current === offer ? null : current))}
             />
           )}

@@ -15,11 +15,12 @@ export interface RuleOffer {
 // The longest pattern the API accepts.
 const maxPatternLength = 100
 
-// A pattern matches whole words, so a word cut by the limit is left out of the suggestion.
+// A pattern matches whole words, so a word cut by the limit is left out of the suggestion, with the signs
+// attached to it (`TJ-` would need a letter or digit after the sign and never match).
 function suggestPattern(description: string) {
   const cut = description.slice(0, maxPatternLength)
   const splitsAWord = /^[\p{L}\p{N}]/u.test(description.slice(maxPatternLength))
-  return (splitsAWord ? cut.replace(/[\p{L}\p{N}]+$/u, '') : cut).trim()
+  return (splitsAWord ? cut.replace(/[\p{L}\p{N}]+$/u, '').replace(/[^\p{L}\p{N}]+$/u, '') : cut).trim()
 }
 
 function isRule(value: unknown): value is Rule {
