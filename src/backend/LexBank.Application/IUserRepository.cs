@@ -9,4 +9,9 @@ public interface IUserRepository
     Task<bool> ExistsAsync(string email);
 
     Task<User?> FindByEmailAsync(string email);
+
+    // Null until the user chooses.
+    Task<Chart[]?> FindDashboardChartsAsync(string email);
+
+    Task SaveDashboardChartsAsync(string email, Chart[] charts);
 }

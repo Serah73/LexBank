@@ -21,8 +21,9 @@ builder.Services.AddScoped<UploadStatement>();
 builder.Services.AddScoped<CorrectCategory>();
 builder.Services.AddScoped<ApplyRules>();
 builder.Services.AddScoped<GetAccuracy>();
-builder.Services.AddScoped<GetSummary>();
 builder.Services.AddScoped<GetHistory>();
+builder.Services.AddScoped<GetDashboardCharts>();
+builder.Services.AddScoped<ChooseDashboardCharts>();
 builder.Services.AddScoped<CreateRule>();
 builder.Services.AddScoped<ChangeRuleCategory>();
 builder.Services.AddScoped<IUserRepository, EfUserRepository>();
@@ -101,9 +102,6 @@ app.MapGet("/api/transactions", async (ClaimsPrincipal user, ITransactionReposit
 app.MapGet("/api/transactions/accuracy", async (ClaimsPrincipal user, GetAccuracy getAccuracy) =>
     Results.Ok(await getAccuracy.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!))).RequireAuthorization();
 
-app.MapGet("/api/transactions/summary", async (ClaimsPrincipal user, GetSummary getSummary) =>
-    Results.Ok(await getSummary.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!))).RequireAuthorization();
-
 app.MapGet("/api/transactions/history", async (ClaimsPrincipal user, GetHistory getHistory) =>
     Results.Ok(await getHistory.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!))).RequireAuthorization();
 
@@ -174,6 +172,16 @@ app.MapPut("/api/rules/{id:int}/category", async (int id, ChangeRuleCategoryRequ
     }
 }).RequireAuthorization();
 
+app.MapGet("/api/dashboard-charts", async (ClaimsPrincipal user, GetDashboardCharts getDashboardCharts) =>
+    Results.Ok(new DashboardChartsBody(await getDashboardCharts.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!)))).RequireAuthorization();
+
+app.MapPut("/api/dashboard-charts", async (DashboardChartsRequest request, ClaimsPrincipal user, ChooseDashboardCharts chooseDashboardCharts) =>
+{
+    // The converter rejects numbers, but not a number sent as text: only defined values are accepted.
+    if (request.Charts is null || request.Charts.Any(c => c is null || !Enum.IsDefined(c.Value))) return Results.BadRequest();
+    return Results.Ok(new DashboardChartsBody(await chooseDashboardCharts.ExecuteAsync(user.FindFirstValue(ClaimTypes.Email)!, request.Charts.Select(c => c!.Value))));
+}).RequireAuthorization();
+
 app.MapPost("/api/users",async (SignUpRequest request, SignUp signUp) =>
 {
     try
@@ -231,6 +239,10 @@ public record ChangeRuleCategoryRequest(Category? Category);
 public record CreateRuleRequest(string? Pattern, Category? Category, AmountSign? Sign);
 
 public record LogInRequest(string? Email, string? Password);
+
+public record DashboardChartsRequest(Chart?[]? Charts);
+
+public record DashboardChartsBody(Chart[] Charts);
 
 public record RuleResponse(string Pattern, AmountSign Sign, Category Category);
 

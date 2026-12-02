@@ -18,13 +18,67 @@ public class HistoryTests
         Assert.Equivalent(
             new[]
             {
-                new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Groceries, Bank.Ruralvia, 50.50m, 5m, 2, 1),
-                new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Groceries, Bank.Revolut, 7m, 0m, 1, 0),
-                new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Home, Bank.Ruralvia, 600m, 0m, 1, 0),
-                new MonthlyMovement(new DateOnly(2026, 2, 1), Category.Groceries, Bank.Ruralvia, 10m, 0m, 1, 0),
+                new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Groceries, Bank.Ruralvia, 50.50m, 5m, 2, 1, Flow.Spending),
+                new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Groceries, Bank.Revolut, 7m, 0m, 1, 0, Flow.Spending),
+                new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Home, Bank.Ruralvia, 600m, 0m, 1, 0, Flow.Spending),
+                new MonthlyMovement(new DateOnly(2026, 2, 1), Category.Groceries, Bank.Ruralvia, 10m, 0m, 1, 0, Flow.Spending),
             },
             history.Months,
             strict: true);
+    }
+
+    [Fact]
+    public void From_Transactions_ClassifiesEachRowByFlow()
+    {
+        var history = History.From(
+        [
+            Movement(new DateOnly(2026, 1, 3), Category.Groceries, -20m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 4), Category.Salary, 1000m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 5), Category.Savings, -100m, Bank.Ruralvia),
+        ]);
+
+        Assert.Equal(
+            [(Category.Salary, Flow.Income), (Category.Savings, Flow.OwnAccounts), (Category.Groceries, Flow.Spending)],
+            history.Months.Select(m => (m.Category, m.Flow)));
+    }
+
+    [Fact]
+    public void From_Uncategorized_SplitsIntoIncomeAndSpendingRows()
+    {
+        var history = History.From(
+        [
+            Movement(new DateOnly(2026, 1, 3), Category.Uncategorized, -10m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 4), Category.Uncategorized, 5m, Bank.Ruralvia),
+        ]);
+
+        Assert.Equal(
+            [(Flow.Income, 0m, 5m), (Flow.Spending, 10m, 0m)],
+            history.Months.Select(m => (m.Flow, m.Outgoing, m.Incoming)));
+    }
+
+    [Fact]
+    public void From_TransfersAndBizum_AreNotCounted()
+    {
+        var history = History.From(
+        [
+            Movement(new DateOnly(2026, 1, 1), Category.Groceries, -1m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 1), Category.Savings, -1m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 1), Category.TransfersOut, -1m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 1), Category.TransfersIn, 1m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 1), Category.BizumOut, -1m, Bank.Ruralvia),
+            Movement(new DateOnly(2026, 1, 1), Category.BizumIn, 1m, Bank.Ruralvia),
+        ]);
+
+        Assert.Equal(
+            [
+                (Category.Savings, true),
+                (Category.Groceries, true),
+                (Category.TransfersOut, false),
+                (Category.TransfersIn, false),
+                (Category.BizumOut, false),
+                (Category.BizumIn, false),
+            ],
+            history.Months.Select(m => (m.Category, m.Counted)));
     }
 
     [Fact]
@@ -38,7 +92,7 @@ public class HistoryTests
         ]);
 
         var month = Assert.Single(history.Months);
-        Assert.Equal(new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Groceries, Bank.Ruralvia, 20m, 0m, 1, 0), month);
+        Assert.Equal(new MonthlyMovement(new DateOnly(2026, 1, 1), Category.Groceries, Bank.Ruralvia, 20m, 0m, 1, 0, Flow.Spending), month);
     }
 
     [Fact]

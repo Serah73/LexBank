@@ -1,7 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { trackedFailure, trackedResponse } from './trackedAnswers'
+
+// The address the app falls back to is the dashboard: these tests are about the transactions page.
+beforeEach(() => {
+  window.history.pushState({}, '', '/transactions')
+})
 
 afterEach(() => {
   cleanup()
@@ -143,18 +148,15 @@ it('shows the importer and the stored transactions when there is a session', asy
   expect(screen.queryByRole('form', { name: 'Crear cuenta' })).toBeNull()
 })
 
-it('shows the importer after logging in', async () => {
+it('shows the dashboard after logging in', async () => {
   let loggedIn = false
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/session' && init?.method === 'POST') {
       loggedIn = true
       return Promise.resolve(new Response(null, { status: 200 }))
     }
-    return Promise.resolve(
-      loggedIn
-        ? Response.json([{ date: '2025-01-10', description: 'COMPRA', amount: -23.45, balance: 1000 }])
-        : new Response(null, { status: 401 }),
-    )
+    if (!loggedIn) return Promise.resolve(new Response(null, { status: 401 }))
+    return Promise.resolve(Response.json(url === '/api/transactions/history' ? { months: [] } : []))
   })
   vi.stubGlobal('fetch', fetchMock)
   render(<App />)
@@ -164,10 +166,9 @@ it('shows the importer after logging in', async () => {
   fireEvent.change(form.getByLabelText('Contraseña'), { target: { value: 'a-long-password' } })
   fireEvent.click(form.getByRole('button', { name: 'Iniciar sesión' }))
 
-  await screen.findByRole('table')
-  expect(screen.getByRole('button', { name: 'Importar' })).toBeTruthy()
+  await screen.findByRole('heading', { name: 'Panel de control' })
   expect(screen.queryByRole('form', { name: 'Iniciar sesión' })).toBeNull()
-  expect(window.location.pathname).toBe('/transactions')
+  expect(window.location.pathname).toBe('/dashboard')
   const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/session')!
   expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
   expect(JSON.parse(init?.body as string)).toEqual({ email: 'ana@example.com', password: 'a-long-password' })

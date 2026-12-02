@@ -48,6 +48,7 @@ public class LexBankDbContext(DbContextOptions<LexBankDbContext> options) : DbCo
             user.HasKey("Id");
             user.Property(u => u.Email).HasMaxLength(256);
             user.HasIndex(u => u.Email).IsUnique();
+            user.Property<string?>(EfUserRepository.DashboardChartsColumn).HasMaxLength(200);
         });
     }
 }
