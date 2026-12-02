@@ -86,15 +86,28 @@ if the name is already taken, _1, _2, _3... is appended. The seed used is always
 HELP
 }
 
-# Shown only on a terminal, so that a long run does not look stuck.
+# A one-line bar that only grows (a '#' per step, nothing is ever erased or redrawn, so it looks the same
+# in any console). Shown only on a terminal, so that a long run does not look stuck.
+readonly PROGRESS_WIDTH=20
+progress_filled=-1
+
 show_progress() {
   [[ -t 2 ]] || return 0
-  printf 'Generating... %3d%%' "$1" >&2
+  if (( progress_filled < 0 )); then
+    printf 'Generating [' >&2
+    progress_filled=0
+  fi
+  while (( progress_filled < $1 * PROGRESS_WIDTH / 100 )); do
+    printf '#' >&2
+    progress_filled=$(( progress_filled + 1 ))
+  done
 }
 
-clear_progress() {
+finish_progress() {
   [[ -t 2 ]] || return 0
-  printf '[K' >&2
+  show_progress 100
+  printf ']
+' >&2
 }
 
 fail() {
@@ -448,7 +461,7 @@ else
   generate_ruralvia
   exec 3>&-
 fi
-clear_progress
+finish_progress
 
 mv -n "$temp_path" "$output_path"
 [[ ! -e "$temp_path" ]] || fail "$output_path already exists; nothing was written"
