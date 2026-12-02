@@ -35,7 +35,7 @@ The system deliberately does **not** use artificial intelligence or machine lear
 - **Intended use:** family use, run locally; it is not designed as a public service.
 - **Users:** several users with email and password sign-up; each user sees only their own data. There are no roles.
 - **Categories and rules:** the predefined categories are shared by every user, and each user will be able to create, rename and delete their own ([ADR-0011](docs/adr/0011-categories-per-user.md), not implemented yet). The predefined rules are shared and never modified; the rules a user creates, including those created from corrections, apply only to that user. Changing the category of a predefined rule disables it for that user and creates their own copy ([ADR-0010](docs/adr/0010-rules-per-user.md)).
-- **Accuracy:** a transaction counts as a hit when its category equals the category of the rule the engine currently assigns to it; a transaction without a rule counts as a miss. A transaction that has a rule and has not been corrected therefore counts as a hit, so a wrong category that nobody corrects is not detected. The figure measures how well the current rules agree with the categories of the user, not how often the engine was right the first time: a miss disappears once a rule covers the correction and is applied. Each user sees the accuracy over their own transactions, overall and by bank. It is not broken down by category, because a correction moves a transaction to another category, so a miss would appear away from the rule that failed.
+- **Accuracy:** a transaction counts as a hit when its category equals the category of the rule the engine currently assigns to it; a transaction without a rule counts as a miss. A transaction that has a rule and has not been corrected therefore counts as a hit, so a wrong category that nobody corrects is not detected. The figure measures how well the current rules agree with the categories of the user, not how often the engine was right the first time: a miss disappears once a rule covers the correction, which is applied when the rule is created or replaced, or on demand. Each user sees the accuracy over their own transactions, overall and by bank. It is not broken down by category, because a correction moves a transaction to another category, so a miss would appear away from the rule that failed.
 - **Charts:** every transaction counts as income, spending or a movement between the user's own accounts, according to its category (an uncategorized amount counts as income when positive and as spending when negative). Refunds reduce the spending of their category. Movements between own accounts (savings and internal) are left out of the income, spending and split figures, and are shown apart in the count of transactions, which in turn leaves out transfers and Bizum payments, sent and received. In the split of spending and gains, each category appears on the side given by its net amount. Every chart is computed in the browser from the monthly movements of the chosen year, categories and banks, so a change of filter updates all of them at once.
 - **Yearly history charts:** spending and gain are the negative and the positive amounts of the chosen categories and banks, added up apart: they are not netted and the classification above does not apply, so these figures can differ from those of the other charts. By default every category is chosen except internal movements.
 - **Dashboard:** the page the user lands on after logging in. Each user chooses which charts it shows and in which order; the choice is stored on the server, so it follows the user to any browser. Until the user chooses, it shows the two charts of the yearly history.
@@ -99,6 +99,8 @@ npm run dev
 
 From Git Bash, `./run.sh` installs the frontend dependencies, starts both in a single terminal and opens the application in the browser.
 
+To try the application without personal data, `./generate-statement.sh --bank <ruralvia|revolut>` writes an invented statement to the `data/` folder; `--seed` makes it repeatable and `--help` lists the options.
+
 Detailed instructions for each part:
 
 - [Backend](src/backend/README.md): running the API, database, migrations and tests.
@@ -141,6 +143,7 @@ The project is under active development.
 | Import of several statements at once from an import window, with drag and drop | Implemented |
 | User sign-up with email and password | Implemented |
 | User log-in with email and password; each user sees only their own data | Implemented |
+| User log-out | Implemented |
 | Detection of the header row and the columns by header name | Implemented |
 | Bank of origin kept on each transaction and shown in the list | Implemented |
 | Manual mapping of headers and bank selection | Planned |
@@ -152,7 +155,7 @@ The project is under active development.
 | Replacement of the category of an existing rule | Implemented |
 | Rules per user, on top of the shared predefined ones | Implemented |
 | Restoring a predefined rule that was replaced | Planned |
-| Application of the current rules to the saved transactions, keeping the user's corrections and highlighting the ones that change | Implemented |
+| Application of the current rules to the saved transactions, by hand or right after creating or replacing a rule, keeping the user's corrections and highlighting the ones that change | Implemented |
 | Viewing the rules, grouped by category and ordered by which one wins first | Implemented |
 | Editing and deleting rules | Planned |
 | Accuracy measurement of the categorization engine, overall and by bank | Implemented |
