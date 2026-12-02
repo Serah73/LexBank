@@ -15,11 +15,12 @@ export interface RuleOffer {
 // The longest pattern the API accepts.
 const maxPatternLength = 100
 
-// A pattern matches whole words, so a word cut by the limit is left out of the suggestion.
+// A pattern matches whole words, so a word cut by the limit is left out of the suggestion, with the signs
+// attached to it (`TJ-` would need a letter or digit after the sign and never match).
 function suggestPattern(description: string) {
   const cut = description.slice(0, maxPatternLength)
   const splitsAWord = /^[\p{L}\p{N}]/u.test(description.slice(maxPatternLength))
-  return (splitsAWord ? cut.replace(/[\p{L}\p{N}]+$/u, '') : cut).trim()
+  return (splitsAWord ? cut.replace(/[\p{L}\p{N}]+$/u, '').replace(/[^\p{L}\p{N}]+$/u, '') : cut).trim()
 }
 
 function isRule(value: unknown): value is Rule {
@@ -27,11 +28,24 @@ function isRule(value: unknown): value is Rule {
   return typeof rule?.id === 'number' && Object.hasOwn(categoryNames, rule.category)
 }
 
-function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => void }) {
+function RuleOfferForm({
+  offer,
+  onClose,
+  onSaved,
+  busy,
+  onBusyChange,
+}: {
+  offer: RuleOffer
+  onClose: () => void
+  // The page holds it from the moment the rule is sent, so that no other action fits in between.
+  busy: boolean
+  onBusyChange: (busy: boolean) => void
+  // Called when the rule is saved; the offer stays open until it resolves.
+  onSaved: () => Promise<void>
+}) {
   const [pattern, setPattern] = useState(() => suggestPattern(offer.description))
   const [ruleError, setRuleError] = useState<RuleError | null>(null)
   const [existing, setExisting] = useState<Rule | null>(null)
-  const [sending, setSending] = useState(false)
   // The offer takes the focus when it opens, and gives it back to whoever had it: the corrected selector.
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -43,30 +57,34 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
   }
 
   function handleKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && !sending) close()
+    if (event.key === 'Escape' && !busy) close()
   }
 
   async function handleReplace(rule: Rule) {
     setRuleError(null)
-    setSending(true)
+    onBusyChange(true)
     try {
       const response = await fetch(`/api/rules/${rule.id}/category`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: offer.category }),
       })
-      if (response.ok) close()
-      else setRuleError((await response.json())?.error === 'RuleLimitReached' ? 'RuleLimitReached' : 'RuleUpdateFailed')
+      if (response.ok) {
+        await onSaved()
+        close()
+        return
+      }
+      setRuleError((await response.json())?.error === 'RuleLimitReached' ? 'RuleLimitReached' : 'RuleUpdateFailed')
     } catch {
       setRuleError('RuleUpdateFailed')
     }
-    setSending(false)
+    onBusyChange(false)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setRuleError(null)
-    setSending(true)
+    onBusyChange(true)
     let response: Response
     let result
     try {
@@ -78,13 +96,18 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       if (!response.ok) result = await response.json()
     } catch {
       setRuleError('RuleCreationFailed')
-      setSending(false)
+      onBusyChange(false)
       return
     }
-    setSending(false)
 
-    if (response.ok) close()
-    else if (result?.error === 'RuleAlreadyExists' && isRule(result.rule) && result.rule.category !== offer.category)
+    // The offer stays locked until the rules are applied and shown.
+    if (response.ok) {
+      await onSaved()
+      close()
+      return
+    }
+    onBusyChange(false)
+    if (result?.error === 'RuleAlreadyExists' && isRule(result.rule) && result.rule.category !== offer.category)
       setExisting(result.rule)
     else setRuleError(Object.hasOwn(ruleErrorMessages, result?.error) ? result.error : 'RuleCreationFailed')
   }
@@ -103,12 +126,12 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
         </p>
         {generalError && <ErrorMessage role="alert">{ruleErrorMessages[generalError]}</ErrorMessage>}
         <div className="flex gap-2">
-          <Button autoFocus onClick={() => handleReplace(existing)} disabled={sending}>
+          <Button autoFocus onClick={() => handleReplace(existing)} disabled={busy}>
             Reemplazar
           </Button>
           <Button
             variant="outline"
-            disabled={sending}
+            disabled={busy}
             onClick={() => {
               setExisting(null)
               setRuleError(null)
@@ -146,10 +169,10 @@ function RuleOfferForm({ offer, onClose }: { offer: RuleOffer; onClose: () => vo
       {patternError && <ErrorMessage id="pattern-error">{ruleErrorMessages[patternError]}</ErrorMessage>}
       {generalError && <ErrorMessage role="alert">{ruleErrorMessages[generalError]}</ErrorMessage>}
       <div className="flex gap-2">
-        <Button type="submit" disabled={sending}>
+        <Button type="submit" disabled={busy}>
           Crear regla
         </Button>
-        <Button variant="outline" onClick={close} disabled={sending}>
+        <Button variant="outline" onClick={close} disabled={busy}>
           Ahora no
         </Button>
       </div>

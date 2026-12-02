@@ -146,16 +146,24 @@ export const statementErrorMessages: Record<StatementError, string> = {
   ProcessingFailed: 'No se pudo procesar el fichero',
 }
 
-export type ApplyRulesError = 'ApplyRulesFailed' | 'ReloadFailed'
+export type ApplyRulesError = 'ApplyRulesFailed' | 'RuleNotApplied' | 'ReloadFailed'
 
 export const applyRulesErrorMessages: Record<ApplyRulesError, string> = {
   ApplyRulesFailed: 'No se pudieron aplicar las reglas',
+  RuleNotApplied: 'La regla se guardó, pero no se pudo aplicar: usa «Aplicar reglas»',
   ReloadFailed: 'No se pudieron recargar los movimientos',
 }
 
 export function describeAppliedRules(changed: number): string {
   const result = changed === 1 ? 'movimiento cambió' : 'movimientos cambiaron'
   return `Reglas aplicadas: ${changed} ${result} de categoría`
+}
+
+// After a rule is saved, no change is the usual case: it reads as a confirmation, not as a failure.
+export function describeAppliedAfterRule(changed: number): string {
+  return changed === 0
+    ? 'Regla guardada: ningún otro movimiento coincide, se aplicará a las próximas importaciones'
+    : describeAppliedRules(changed)
 }
 
 export type RulesLoadError = 'RulesLoadFailed'

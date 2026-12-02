@@ -661,7 +661,7 @@ it('saves the chosen category and marks the row as corrected', async () => {
 
   fireEvent.change(selector, { target: { value: 'Restaurants' } })
 
-  await screen.findByText('Corregida por ti')
+  await waitForSaved()
   expect((screen.getByRole('combobox', { name: 'Categoría de COMPRA' }) as HTMLSelectElement).value).toBe('Restaurants')
   const [url, init] = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
   expect(url).toBe('/api/transactions/7/category')
@@ -669,7 +669,7 @@ it('saves the chosen category and marks the row as corrected', async () => {
   expect(JSON.parse(init?.body as string)).toEqual({ category: 'Restaurants' })
 })
 
-it('shows "Corregida por ti" for a transaction already corrected', async () => {
+it('shows the rule that applies also for a corrected transaction', async () => {
   stubCorrection(() => Promise.reject(new Error('no correction expected')), [
     storedTransaction({ category: 'Restaurants', corrected: true }),
     storedTransaction({ id: 8, description: 'OTRA', amount: -5 }),
@@ -679,7 +679,7 @@ it('shows "Corregida por ti" for a transaction already corrected', async () => {
 
   await screen.findByRole('table')
   const ruleCells = screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell').at(-1)!.textContent)
-  expect(ruleCells).toEqual(['Corregida por ti', 'Gasto cuya descripción contiene «mercadona»'])
+  expect(ruleCells).toEqual(['Gasto cuya descripción contiene «mercadona»', 'Gasto cuya descripción contiene «mercadona»'])
 })
 
 it('restores the previous category and shows a message when saving fails', async () => {
@@ -691,7 +691,6 @@ it('restores the previous category and shows a message when saving fails', async
 
   expect((await screen.findByRole('alert')).textContent).toBe('No se pudo guardar la categoría')
   expect((screen.getByRole('combobox', { name: 'Categoría de COMPRA' }) as HTMLSelectElement).value).toBe('Groceries')
-  expect(screen.queryByText('Corregida por ti')).toBeNull()
 })
 
 it('restores the previous category and shows a message when the server is unreachable while saving', async () => {
@@ -781,7 +780,7 @@ it('does not offer a rule when the new category is "Sin categoría"', async () =
 
   await correctTo('Uncategorized')
 
-  await screen.findByText('Corregida por ti')
+  await waitForSaved()
   expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
 })
 
@@ -815,6 +814,34 @@ it('closes the offer without creating anything when declined', async () => {
 
   expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
   expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/rules' && init?.method === 'POST')).toBe(false)
+})
+
+it('applies the rules after creating a rule, says how many transactions changed and marks them as updated', async () => {
+  let applied = false
+  const corrected = storedTransaction({ id: 7, description: 'TJ-MERCADONA FINCA', category: 'Restaurants', corrected: true })
+  const other = (category: string) => storedTransaction({ id: 8, description: 'TJ-MERCADONA CENTRO', category })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/rules' && init?.method === 'POST') return Promise.resolve(Response.json({}, { status: 201 }))
+      if (url === '/api/transactions/apply-rules' && init?.method === 'POST') {
+        applied = true
+        return Promise.resolve(Response.json({ changed: 1, changedIds: [8], accuracy: { hits: 2, total: 2 } }))
+      }
+      if (init?.method === 'PUT') return Promise.resolve(Response.json({ transaction: corrected }))
+      return Promise.resolve(Response.json([applied ? corrected : { ...corrected, category: 'Groceries', corrected: false }, other(applied ? 'Restaurants' : 'Groceries')]))
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants')
+  fireEvent.click(within(await ruleForm()).getByRole('button', { name: 'Crear regla' }))
+
+  expect((await screen.findByRole('status')).textContent).toBe('Reglas aplicadas: 1 movimiento cambió de categoría')
+  expect((await screen.findAllByText('Actualizada')).length).toBe(1)
+  expect(
+    (screen.getByRole('combobox', { name: 'Categoría de TJ-MERCADONA CENTRO' }) as HTMLSelectElement).value,
+  ).toBe('Restaurants')
+  expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
 })
 
 async function submitRule(createRule: () => Promise<Response>) {
@@ -1066,7 +1093,7 @@ it('removes only the mark of a row when its category is corrected', async () => 
 
   fireEvent.change(screen.getByRole('combobox', { name: 'Categoría de FINCA' }), { target: { value: 'Health' } })
 
-  await screen.findByText('Corregida por ti')
+  await waitForSaved()
   expect(updatedRows()).toEqual(['COMPRA'])
 })
 
@@ -1301,8 +1328,56 @@ it('updates the accuracy from the apply rules response without asking for it aga
   expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transactions/accuracy')).toHaveLength(1)
 })
 
+it('updates the accuracy from the apply rules response after creating a rule, without asking for it again', async () => {
+  const stored = [storedTransaction({ description: 'TJ-MERCADONA FINCA' })]
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/rules' && init?.method === 'POST') return Promise.resolve(Response.json({}, { status: 201 }))
+    if (url === '/api/transactions/apply-rules')
+      return Promise.resolve(Response.json({ changed: 0, changedIds: [], accuracy: { hits: 2, total: 2 } }))
+    if (init?.method === 'PUT')
+      return Promise.resolve(
+        Response.json({ transaction: { ...stored[0], category: 'Restaurants', corrected: true }, accuracy: { hits: 1, total: 2 } }),
+      )
+    return Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 2 } : stored))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<App />)
+  await correctTo('Restaurants')
+  await screen.findByText('Aciertos del motor: 50 % (1 de 2)')
+
+  fireEvent.click(within(await ruleForm()).getByRole('button', { name: 'Crear regla' }))
+
+  expect(await screen.findByText('Aciertos del motor: 100 % (2 de 2)')).toBeTruthy()
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transactions/accuracy')).toHaveLength(1)
+})
+
+it('says the rule will apply to future imports when creating it changes no transaction', async () => {
+  const stored = [storedTransaction({ description: 'TJ-MERCADONA FINCA' })]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/rules' && init?.method === 'POST') return Promise.resolve(Response.json({}, { status: 201 }))
+      if (url === '/api/transactions/apply-rules')
+        return Promise.resolve(Response.json({ changed: 0, changedIds: [], accuracy: { hits: 1, total: 1 } }))
+      if (init?.method === 'PUT')
+        return Promise.resolve(Response.json({ transaction: { ...stored[0], category: 'Restaurants', corrected: true } }))
+      return Promise.resolve(Response.json(stored))
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants')
+
+  fireEvent.click(within(await ruleForm()).getByRole('button', { name: 'Crear regla' }))
+
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Regla guardada: ningún otro movimiento coincide, se aplicará a las próximas importaciones',
+  )
+  expect(screen.queryByText(/Reglas aplicadas/)).toBeNull()
+})
+
 it.each([
-  ['cutting a word', `${'PALABRA '.repeat(12)}SUPERMERCADO`, 'PALABRA '.repeat(12).trim()],
+  ['cutting a word',`${'PALABRA '.repeat(12)}SUPERMERCADO`, 'PALABRA '.repeat(12).trim()],
+  ['cutting a word that follows a sign', `${'PALABRA '.repeat(11)}TJ-SUPERMERCADO`, `${'PALABRA '.repeat(11)}TJ`],
   ['ending a word at the limit', `${'A'.repeat(94)} FINCA MADRID`, `${'A'.repeat(94)} FINCA`],
 ])('suggests a pattern of at most 100 characters made of whole words when %s', async (_case, description, expected) => {
   stubRules(() => Promise.reject(new Error('no rule expected')), [storedTransaction({ description })])
@@ -1734,22 +1809,119 @@ it('replaces the category once when "Reemplazar" is pressed twice', async () => 
   expect(isDisabled(form.getByRole('button', { name: 'No reemplazar' }))).toBe(true)
 })
 
-it('keeps the new rule offer when the answer for the previous one arrives late', async () => {
-  let answer!: () => void
-  stubRules(() => new Promise<Response>((resolve) => (answer = () => resolve(new Response(null, { status: 201 })))))
+it.each([
+  ['creating a rule', 'create'],
+  ['replacing a category', 'replace'],
+])('allows no other action from sending the rule until the list is reloaded when %s', async (_case, action) => {
+  const save = held()
+  const reload = held()
+  let lists = 0
+  const stored = [
+    storedTransaction({ id: 7, description: 'TJ-MERCADONA FINCA' }),
+    storedTransaction({ id: 8, description: 'COMPRA' }),
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/rules' && init?.method === 'POST')
+        return action === 'create'
+          ? save.answer
+          : Promise.resolve(Response.json({ error: 'RuleAlreadyExists', rule: existingRule }, { status: 409 }))
+      if (url === '/api/rules/7/category') return save.answer
+      if (url === '/api/transactions/apply-rules')
+        return Promise.resolve(Response.json({ changed: 1, changedIds: [8], accuracy: { hits: 1, total: 2 } }))
+      if (init?.method === 'PUT')
+        return Promise.resolve(Response.json({ transaction: { ...stored[0], category: 'Restaurants', corrected: true } }))
+      if (url === '/api/transactions/accuracy') return Promise.resolve(Response.json({ hits: 0, total: 0 }))
+      return ++lists === 1 ? Promise.resolve(Response.json(stored)) : reload.answer
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants')
+  const form = within(await ruleForm())
+
+  fireEvent.click(form.getByRole('button', { name: 'Crear regla' }))
+  if (action === 'replace') fireEvent.click(await form.findByRole('button', { name: 'Reemplazar' }))
+
+  expectOtherActions(false)
+  save.send(Response.json(action === 'create' ? {} : { ...existingRule, category: 'Restaurants' }, { status: action === 'create' ? 201 : 200 }))
+  await screen.findByRole('status')
+  expectOtherActions(false)
+  reload.send(Response.json(stored))
+  await screen.findByText('Actualizada')
+  await waitFor(() => expectOtherActions(true))
+})
+
+it('applies the rules after replacing the category of a rule and shows the replaced rule and the new accuracy', async () => {
+  let applied = false
+  const replaced = { ...existingRule, category: 'Restaurants' }
+  const corrected = storedTransaction({ id: 7, description: 'TJ-MERCADONA FINCA', category: 'Restaurants', corrected: true })
+  const stored = () => [
+    corrected,
+    applied ? storedTransaction({ id: 8, category: 'Restaurants', rule: replaced }) : storedTransaction({ id: 8 }),
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/rules' && init?.method === 'POST')
+        return Promise.resolve(Response.json({ error: 'RuleAlreadyExists', rule: existingRule }, { status: 409 }))
+      if (url === '/api/rules/7/category') return Promise.resolve(Response.json(replaced))
+      if (url === '/api/transactions/apply-rules') {
+        applied = true
+        return Promise.resolve(Response.json({ changed: 1, changedIds: [8], accuracy: { hits: 2, total: 2 } }))
+      }
+      if (init?.method === 'PUT') return Promise.resolve(Response.json({ transaction: corrected, accuracy: { hits: 1, total: 2 } }))
+      return Promise.resolve(Response.json(url === '/api/transactions/accuracy' ? { hits: 0, total: 2 } : stored()))
+    }),
+  )
   render(<App />)
   await correctTo('Restaurants')
   fireEvent.click(within(await ruleForm()).getByRole('button', { name: 'Crear regla' }))
-  await correctTo('Health')
-  await screen.findByText(/¿Categorizar como «Salud»/)
 
-  // A success closes the offer without reading a body: the app is done in the microtasks run before the next timer.
-  await act(async () => {
-    answer()
-    await new Promise((resolve) => setTimeout(resolve))
-  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Reemplazar' }))
 
-  expect(screen.getByText(/¿Categorizar como «Salud»/)).toBeTruthy()
+  expect((await screen.findByRole('status')).textContent).toBe('Reglas aplicadas: 1 movimiento cambió de categoría')
+  expect(await screen.findByText('Gasto con la palabra «TJ-MERCADONA FINCA»')).toBeTruthy()
+  expect(screen.getByText('Actualizada')).toBeTruthy()
+  expect(screen.getByText('Aciertos del motor: 100 % (2 de 2)')).toBeTruthy()
+})
+
+// A correction is saved when the page lets the user act again.
+const waitForSaved = () => waitFor(() => expectOtherActions(true))
+
+it.each([
+  ['creating a rule', 'create'],
+  ['replacing a category', 'replace'],
+])('closes the offer and says the rule was saved but not applied when applying fails after %s', async (_case, action) => {
+  const stored = [storedTransaction({ id: 7, description: 'TJ-MERCADONA FINCA' })]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/rules' && init?.method === 'POST')
+        return Promise.resolve(
+          action === 'create'
+            ? Response.json({}, { status: 201 })
+            : Response.json({ error: 'RuleAlreadyExists', rule: existingRule }, { status: 409 }),
+        )
+      if (url === '/api/rules/7/category') return Promise.resolve(Response.json({ ...existingRule, category: 'Restaurants' }))
+      if (url === '/api/transactions/apply-rules') return Promise.resolve(new Response(null, { status: 500 }))
+      if (init?.method === 'PUT')
+        return Promise.resolve(Response.json({ transaction: { ...stored[0], category: 'Restaurants', corrected: true } }))
+      return Promise.resolve(Response.json(stored))
+    }),
+  )
+  render(<App />)
+  await correctTo('Restaurants')
+  const form = within(await ruleForm())
+
+  fireEvent.click(form.getByRole('button', { name: 'Crear regla' }))
+  if (action === 'replace') fireEvent.click(await form.findByRole('button', { name: 'Reemplazar' }))
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'La regla se guardó, pero no se pudo aplicar: usa «Aplicar reglas»',
+  )
+  expect(screen.queryByRole('form', { name: 'Crear regla' })).toBeNull()
+  await waitFor(() => expectOtherActions(true))
 })
 
 // An answer the test sends when it wants to.
@@ -1784,8 +1956,7 @@ it('allows no other action while a correction is being saved', async () => {
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
   expect(categorySelector('COMPRA').value).toBe('Groceries')
   correction.send(Response.json({ transaction: storedTransaction({ id: 7, description: 'FINCA', category: 'Health', corrected: true }) }))
-  await screen.findByText('Corregida por ti')
-  await waitFor(() => expectOtherActions(true))
+  await waitForSaved()
 })
 
 it('allows no other action until the list is reloaded after applying the rules', async () => {
@@ -1913,7 +2084,7 @@ it('saves once the category chosen with the keyboard on Enter', async () => {
   moveWithTheKeyboard(selector, 'Health')
 
   fireEvent.keyDown(selector, { key: 'Enter' })
-  await screen.findByText('Corregida por ti')
+  await waitForSaved()
   fireEvent.blur(selector)
 
   expect(saved()).toEqual(['Health'])
@@ -1949,7 +2120,7 @@ it('saves at once a category chosen with the mouse after using the keyboard', as
   fireEvent.pointerDown(selector)
   fireEvent.change(selector, { target: { value: 'Health' } })
 
-  await screen.findByText('Corregida por ti')
+  await waitForSaved()
   expect(saved()).toEqual(['Health'])
 })
 
@@ -1959,7 +2130,7 @@ it('does not open the list when Enter confirms the choice made with the keyboard
 
   // fireEvent answers false when the default action of the browser, here opening the list, has been cancelled.
   expect(fireEvent.keyDown(selector, { key: 'Enter' })).toBe(false)
-  await screen.findByText('Corregida por ti')
+  await waitForSaved()
   expect(fireEvent.keyDown(selector, { key: 'Enter' })).toBe(true)
 })
 

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate, formatMovement } from './format'
-import { applyRulesErrorMessages, bankNames, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedRules, describeHits, describeRule, describeTotal } from './messages'
+import { applyRulesErrorMessages, bankNames, compareByName, correctionErrorMessages, describeAccuracy, describeAppliedAfterRule, describeAppliedRules, describeHits, describeRule, describeTotal } from './messages'
 import type { ApplyRulesError, Bank, Category, CorrectionError, Rule } from './messages'
 import CategorySelect from './CategorySelect'
 import ImportDialog from './ImportDialog'
@@ -38,6 +38,15 @@ interface Marks {
   label: 'Nueva' | 'Actualizada'
   ids: number[]
 }
+
+// What an application of the rules says once it ends, according to what started it.
+interface AfterApplying {
+  describe: (changed: number) => string
+  failure: ApplyRulesError
+}
+
+const fromButton: AfterApplying = { describe: describeAppliedRules, failure: 'ApplyRulesFailed' }
+const afterRule: AfterApplying = { describe: describeAppliedAfterRule, failure: 'RuleNotApplied' }
 
 const noMarks: Marks = { label: 'Actualizada', ids: [] }
 
@@ -105,7 +114,7 @@ function TransactionsPage() {
   const [offer, setOffer] = useState<{ id: number } & RuleOffer | null>(null)
   const [correctionError, setCorrectionError] = useState<CorrectionError | null>(null)
 
-  const [applied, setApplied] = useState<number | null>(null)
+  const [applied, setApplied] = useState<string | null>(null)
   const [marks, setMarks] = useState<Marks>(noMarks)
   const [applyError, setApplyError] = useState<ApplyRulesError | null>(null)
 
@@ -189,13 +198,13 @@ function TransactionsPage() {
     setBusy(false)
   }
 
-  async function handleApplyRules() {
+  async function handleApplyRules(after: AfterApplying = fromButton) {
     setBusy(true)
-    await applyRules()
+    await applyRules(after)
     setBusy(false)
   }
 
-  async function applyRules() {
+  async function applyRules({ describe, failure }: AfterApplying) {
     setApplied(null)
     setMarks(noMarks)
     setApplyError(null)
@@ -205,11 +214,11 @@ function TransactionsPage() {
       const result = await response.json()
       if (!response.ok || !Number.isInteger(result?.changed)) throw new Error('The rules were not applied')
       changed.current = true
-      setApplied(result.changed)
+      setApplied(describe(result.changed))
       changedIds = Array.isArray(result.changedIds) ? result.changedIds : []
       setAccuracy(toAccuracy(result.accuracy))
     } catch {
-      setApplyError('ApplyRulesFailed')
+      setApplyError(failure)
       return
     }
     await reloadTransactions({ label: 'Actualizada', ids: changedIds })
@@ -245,6 +254,9 @@ function TransactionsPage() {
             <RuleOfferForm
               key={`${offer.id}-${offer.category}`}
               offer={offer}
+              busy={busy}
+              onBusyChange={setBusy}
+              onSaved={() => handleApplyRules(afterRule)}
               onClose={() => setOffer((current) => (current === offer ? null : current))}
             />
           )}
@@ -271,10 +283,10 @@ function TransactionsPage() {
       {/* Below the accuracy and stuck to the top: the actions and their result stay in view while scrolling the table. */}
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-background py-3">
         <ImportDialog disabled={busy} onImportStart={handleImportStart} onImportEnd={handleImportEnd} />
-        <Button size="lg" onClick={handleApplyRules} disabled={busy}>
+        <Button size="lg" onClick={() => handleApplyRules()} disabled={busy}>
           Aplicar reglas
         </Button>
-        {applied !== null && <SuccessMessage role="status">{describeAppliedRules(applied)}</SuccessMessage>}
+        {applied !== null && <SuccessMessage role="status">{applied}</SuccessMessage>}
         {applyError && <ErrorMessage role="alert">{applyRulesErrorMessages[applyError]}</ErrorMessage>}
       </div>
       {transactions && transactions.length > 0 && (
@@ -312,7 +324,7 @@ function TransactionsPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-xs whitespace-normal text-muted-foreground">
-                    {t.corrected ? 'Corregida por ti' : t.rule && describeRule(t.rule)}
+                    {t.rule && describeRule(t.rule)}
                   </TableCell>
                 </TableRow>
               ))}
