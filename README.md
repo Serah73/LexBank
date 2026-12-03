@@ -1,5 +1,7 @@
 # LexBank
 
+**English** | [Español](README.es.md)
+
 Web application that normalizes heterogeneous Spanish bank statements into a common schema and categorizes their transactions with a deterministic rules engine.
 
 ## Contents
