@@ -167,7 +167,7 @@ The project is under active development.
 | Spanish and English user interface | Planned (Spanish only for now) |
 | Desktop visual design with a dark theme | Implemented |
 | Light theme and theme switch | Planned |
-| Running the whole application with Docker Compose | Planned (prepared, not verified yet) |
+| Running the whole application with Docker Compose | Implemented |
 
 ## License
 
