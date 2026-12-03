@@ -2,13 +2,13 @@
 
 - [Entity-relationship diagram](#entity-relationship-diagram)
 - [Component diagram](#component-diagram)
-- [Sequence diagram: importing a statement](#sequence-diagram-importing-a-statement)
+- [Sequence diagram: Importing a statement](#sequence-diagram-importing-a-statement)
 - [Deployment diagram](#deployment-diagram)
 - [API specification](#api-specification)
 
 ## Entity-relationship diagram
 
-Derived from the EF Core model (`LexBankDbContext` and the migration snapshot). Categories, banks and signs are stored as text (enum names), not as tables: the catalogs live in the code.
+Derived from the EF Core model (`LexBankDbContext` and the migration snapshot). Categories, banks and signs are stored as text (enum names), not as tables: The catalogs live in the code.
 
 ```mermaid
 erDiagram
@@ -41,7 +41,7 @@ erDiagram
 
     Rule {
         int Id PK
-        int UserId FK "nullable: null means predefined (seeded, shared)"
+        int UserId FK "nullable, null means predefined (seeded, shared)"
         nvarchar100 Pattern
         nvarchar30 Category "enum name"
         nvarchar10 Sign "Income, Expense or Any"
@@ -57,10 +57,10 @@ erDiagram
 
 ### Reading notes
 
-- **Per-user data:** every `Transaction` belongs to one user; deleting the user deletes their transactions and disabled rules.
-- **Predefined rules:** a `Rule` without `UserId` is seeded by the migration and shared. It is never modified: when a user changes its category, a private rule is created and a `DisabledRule` row records that the predefined one no longer applies to that user (ADR-0010).
-- **`Transaction.Rule`:** the engine's current decision. `Transaction.Category` is the category shown, which is the user's choice when `Corrected` is true.
-- **Rules are never cascade-deleted from a user:** a rule that lost its user would become predefined.
+- **Per-user data:** Every `Transaction` belongs to one user; deleting the user deletes their transactions and disabled rules.
+- **Predefined rules:** A `Rule` without `UserId` is seeded by the migration and shared. It is never modified: When a user changes its category, a private rule is created and a `DisabledRule` row records that the predefined one no longer applies to that user (ADR-0010).
+- **`Transaction.Rule`:** The engine's current decision. `Transaction.Category` is the category shown, which is the user's choice when `Corrected` is true.
+- **Rules are never cascade-deleted from a user:** A rule that lost its user would become predefined.
 
 ## Component diagram
 
@@ -71,7 +71,7 @@ flowchart LR
     User(["User (browser)"])
 
     subgraph Frontend["Frontend (React + TypeScript, Vite)"]
-        Pages["Pages: login, sign up, dashboard,<br/>transactions, charts, rules"]
+        Pages["Pages (login, sign up, dashboard,<br/>transactions, charts, rules)"]
         Messages["messages.ts<br/>(translates API codes)"]
         Pages --> Messages
     end
@@ -94,7 +94,7 @@ flowchart LR
     Infrastructure -->|"EF Core"| Db
 ```
 
-## Sequence diagram: importing a statement
+## Sequence diagram: Importing a statement
 
 `POST /api/statements` (`UploadStatement`). The reader is chosen by the file extension (`.xlsx` Ruralvía, `.csv` Revolut); the engine categorizes with the rules that apply to the user; the duplicate check and the save run one user at a time.
 
@@ -110,36 +110,36 @@ sequenceDiagram
     participant Repo as ITransactionRepository
     participant Db as SQL Server
 
-    User->>Web: chooses a statement file
+    User->>Web: Chooses a statement file
     Web->>Api: POST /api/statements (multipart, session cookie)
-    Api->>Api: validates the session (the user must exist)
+    Api->>Api: Validates the session (the user must exist)
     Api->>UC: ExecuteAsync(email, fileName, stream)
-    UC->>Reader: first reader whose CanRead(fileName) is true
+    UC->>Reader: First reader whose CanRead(fileName) is true
     alt no reader accepts the file
         UC-->>Api: UnsupportedStatementException
         Api-->>Web: 400 { error: UnsupportedStatement }
     else
         UC->>Reader: Read(stream)
-        Reader-->>UC: transactions + failed rows
+        Reader-->>UC: Transactions + failed rows
         UC->>Rules: ListAsync(email)
-        Rules->>Db: rules of the user + predefined ones not disabled
-        Db-->>Rules: rules ordered by priority, then id
-        Rules-->>UC: rules
+        Rules->>Db: Rules of the user + predefined ones not disabled
+        Db-->>Rules: Rules ordered by priority, then id
+        Rules-->>UC: Rules
         UC->>Engine: Categorize(description, amount) for each transaction
-        Engine-->>UC: category + deciding rule (or Uncategorized)
+        Engine-->>UC: Category + deciding rule (or Uncategorized)
         rect rgba(128, 128, 128, 0.2)
-            Note over UC,Repo: per-user lock: read, filter and save
+            Note over UC,Repo: Per-user lock (read, filter and save)
             UC->>Repo: ListAsync(email)
-            Repo-->>UC: stored transactions
-            UC->>UC: skips rows already stored (date, description, amount, balance, bank)
+            Repo-->>UC: Stored transactions
+            UC->>UC: Skips rows already stored (date, description, amount, balance, bank)
             UC->>Repo: AddAsync(email, new transactions)
             Repo->>Db: INSERT
         end
         UC->>Repo: ListAsync(email)
-        Repo-->>UC: all stored transactions, to compute the accuracy
-        UC-->>Api: transactions, failed rows, skippedTransactions, addedIds, accuracy
+        Repo-->>UC: All stored transactions, to compute the accuracy
+        UC-->>Api: Transactions, failed rows, skippedTransactions, addedIds, accuracy
         Api-->>Web: 200 OK
-        Web-->>User: shows the result
+        Web-->>User: Shows the result
     end
 ```
 
@@ -154,8 +154,8 @@ flowchart LR
     Browser(["Browser"]) -->|"http://localhost:8080"| Web
 
     subgraph Compose["Docker Compose"]
-        Web["web<br/>nginx: static React build,<br/>proxies /api/ (max 20 MB)"]
-        ApiC["api<br/>ASP.NET Core 8, port 8080<br/>applies migrations on start<br/>(Production: no Swagger, no development account)"]
+        Web["web<br/>nginx, static React build,<br/>proxies /api/ (max 20 MB)"]
+        ApiC["api<br/>ASP.NET Core 8, port 8080<br/>applies migrations on start<br/>(Production, no Swagger, no development account)"]
         DbC[("db<br/>SQL Server 2022")]
         VKeys[["volume api-keys<br/>cookie Data Protection keys"]]
         VData[["volume db-data"]]
@@ -177,8 +177,8 @@ flowchart LR
 
 ## API specification
 
-- [`docs/api/openapi.json`](api/openapi.json): the OpenAPI 3 document of the 15 operations, exported from the Swagger of the API in the development environment (`/swagger/v1/swagger.json`). It is a snapshot: export it again when an endpoint changes.
-- [Backend README, section API](../src/backend/README.md#api): each endpoint with its request, its response, the error codes and the rules that apply to it. It is the reference for the behavior; the OpenAPI file gives the routes and the shape of the requests.
+- [`docs/api/openapi.json`](api/openapi.json): The OpenAPI 3 document of the 15 operations, exported from the Swagger of the API in the development environment (`/swagger/v1/swagger.json`). It is a snapshot: Export it again when an endpoint changes.
+- [Backend README, section API](../src/backend/README.md#api): Each endpoint with its request, its response, the error codes and the rules that apply to it. It is the reference for the behavior; the OpenAPI file gives the routes and the shape of the requests.
 - Interactive documentation while the API runs in development: `http://localhost:5236/swagger`.
 
 To export it again, start the API (`dotnet run --project src/backend/LexBank.Api --launch-profile http`) and save `http://localhost:5236/swagger/v1/swagger.json` over `docs/api/openapi.json`.
