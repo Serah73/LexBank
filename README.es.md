@@ -29,7 +29,7 @@ Aplicación web que normaliza extractos bancarios españoles heterogéneos en un
 
 ## Contexto académico
 
-| Concepto | Detalle |
+| | |
 |---|---|
 | **Trabajo** | Trabajo Final de Máster (TFM) |
 | **Titulación** | Máster en Ingeniería Informática |
