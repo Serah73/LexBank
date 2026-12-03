@@ -4,6 +4,20 @@ REST API of LexBank, built with ASP.NET Core 8, EF Core and SQL Server. It impor
 
 For the purpose and scope of the project, see the [main README](../../README.md).
 
+## Contents
+
+- [Architecture](#architecture)
+- [API](#api)
+- [Requirements](#requirements)
+- [Run](#run)
+- [Run with Docker](#run-with-docker)
+- [Where the data is stored](#where-the-data-is-stored)
+- [Inspect the data](#inspect-the-data)
+- [Reset the database](#reset-the-database)
+- [Migrations](#migrations)
+- [Tests](#tests)
+- [Continuous integration](#continuous-integration)
+
 ## Architecture
 
 The backend follows Clean Architecture ([ADR-0002](../../docs/adr/0002-clean-architecture.md)), with one project per layer:
@@ -25,11 +39,11 @@ The backend follows Clean Architecture ([ADR-0002](../../docs/adr/0002-clean-arc
 | `GET` | `/api/transactions/history` | Requires a session. Returns `{ "months" }`, the monthly history of the stored transactions of the user of the session, with all the years in one response (an empty list when there are none). |
 | `GET` | `/api/dashboard-charts` | Requires a session. Returns `{ "charts" }`, the codes of the charts the user chose for the dashboard, in the order they chose. Until the user chooses, it returns `HistoryAmounts` and `HistoryCounts`. |
 | `PUT` | `/api/dashboard-charts` | Requires a session. Replaces the choice with a JSON body `{ "charts": ["MonthlyBalance", "HistoryAmounts"] }` and returns it as `GET` does. The order is kept and repeated codes are stored once; an empty list is a valid choice. A code that is not a chart returns `400 Bad Request` and changes nothing. |
-| `PUT` | `/api/transactions/{id}/category` | Requires a session. Changes the category of one of the user's transactions from a JSON body `{ "category": "Restaurants" }` and returns `200 OK` with `{ "transaction", "accuracy" }`: the updated transaction and the accuracy after the change. |
-| `POST` | `/api/transactions/apply-rules` | Requires a session. Categorizes the stored transactions of the user again with the current rules, without a body, and returns `200 OK` with `{ "changed", "changedIds", "accuracy" }`: the number of transactions whose category changed, their ids and the accuracy afterwards. A corrected transaction keeps its category, and a transaction corrected while the rules are being applied is left as the user set it. |
-| `GET` | `/api/rules` | Requires a session. Returns the rules that apply to the user of the session (`pattern`, `sign` and `category`): their own ones and the predefined ones they have not disabled, ordered so that the one that wins first comes first. The priority and the id are not part of the response. |
+| `PUT` | `/api/transactions/{id}/category` | Requires a session. Changes the category of one of the user's transactions from a JSON body `{ "category": "Restaurants" }` and returns `200 OK` with `{ "transaction", "accuracy" }`: The updated transaction and the accuracy after the change. |
+| `POST` | `/api/transactions/apply-rules` | Requires a session. Categorizes the stored transactions of the user again with the current rules, without a body, and returns `200 OK` with `{ "changed", "changedIds", "accuracy" }`: The number of transactions whose category changed, their ids and the accuracy afterwards. A corrected transaction keeps its category, and a transaction corrected while the rules are being applied is left as the user set it. |
+| `GET` | `/api/rules` | Requires a session. Returns the rules that apply to the user of the session (`pattern`, `sign` and `category`): Their own ones and the predefined ones they have not disabled, ordered so that the one that wins first comes first. The priority and the id are not part of the response. |
 | `POST` | `/api/rules` | Requires a session. Creates a categorization rule of the user from a JSON body `{ "pattern", "category", "sign" }` and returns it with `201 Created`, with its priority. Only that user's later imports use it; transactions already stored are not changed. |
-| `PUT` | `/api/rules/{id}/category` | Requires a session. Changes the category of a rule that applies to the user, from a JSON body `{ "category": "Health" }`, and returns the resulting rule with `200 OK`. With the category the rule already has, nothing changes and the rule is returned as it is. A rule of the user changes in place and keeps its pattern, sign and priority. A predefined rule is not modified: it is disabled for the user, and the response is a new rule of that user, with the same pattern and sign, the new category and the priority of a new user rule. Transactions already stored are not changed. |
+| `PUT` | `/api/rules/{id}/category` | Requires a session. Changes the category of a rule that applies to the user, from a JSON body `{ "category": "Health" }`, and returns the resulting rule with `200 OK`. With the category the rule already has, nothing changes and the rule is returned as it is. A rule of the user changes in place and keeps its pattern, sign and priority. A predefined rule is not modified: It is disabled for the user, and the response is a new rule of that user, with the same pattern and sign, the new category and the priority of a new user rule. Transactions already stored are not changed. |
 | `POST` | `/api/users` | Creates a user account from a JSON body `{ "email", "password" }`. Returns `201 Created`. It does not start a session. A missing field is treated as empty. |
 | `POST` | `/api/session` | Logs in with a JSON body `{ "email", "password" }`. Returns `200 OK` and sets the session cookie. A missing field is treated as empty. |
 | `DELETE` | `/api/session` | Ends the session and removes the cookie. Returns `204 No Content`. |
@@ -49,9 +63,9 @@ Authentication uses a session cookie (`HttpOnly`, `SameSite=Strict`) that carrie
 
 An email is valid when it has at least one character before and after the first `@` and at most 256 characters. A password must have between 8 and 128 characters; there are no composition rules. Emails are compared without distinguishing case (the collation of SQL Server) and are stored as written. Passwords are stored only as a hash.
 
-Each transaction carries the bank it was read from as a stable code (`bank`: `Ruralvia` or `Revolut`), stored as text. A transaction is considered already imported when a transaction stored for the same user has the same date, description, amount, balance and bank; its category and rule do not take part in the comparison, so a transaction whose category the user corrected is still recognized. Identical rows inside the same file are kept: only as many copies as are already stored are skipped. Simultaneous uploads of the same user are compared and stored one at a time, so they cannot store the same transaction twice; uploads of different users run in parallel. This guarantee relies on a single instance of the API.
+Each transaction carries the bank it was read from as a stable code (`bank`: `Ruralvia` or `Revolut`), stored as text. A transaction is considered already imported when a transaction stored for the same user has the same date, description, amount, balance and bank; its category and rule do not take part in the comparison, so a transaction whose category the user corrected is still recognized. Identical rows inside the same file are kept: Only as many copies as are already stored are skipped. Simultaneous uploads of the same user are compared and stored one at a time, so they cannot store the same transaction twice; uploads of different users run in parallel. This guarantee relies on a single instance of the API.
 
-Each transaction also carries its category as a stable code (`category`, for example `Groceries`; `Uncategorized` when no rule matches) and the rule that decided it (`rule`, with `id`, `pattern`, `category`, `sign` and `priority`), which is `null` when no rule matched. Each transaction also has an `id` and a `corrected` flag. When the user corrects the category, `category` holds the user's choice, `corrected` is `true` and the correction does not change `rule`, so the engine's decision is kept apart from the user's choice; choosing the current category changes nothing. The category is assigned when the statement is imported, with the rules that apply to the user, and is assigned again when the user applies the current rules: `rule` then holds the engine's current decision, in corrected transactions too (`null` when no rule matches); the initial set is seeded by the first migration. A rule has a text pattern, an amount sign (expense, income or any), a category and a priority. A rule matches a transaction when its sign fits the amount and its pattern appears in the description, ignoring case and accents. The pattern matches whole words; a `*` at its start or end also accepts a longer word that ends or starts with it (`*binter*` matches `bintercanarias`). When several rules match, the one with the lowest priority number wins. A priority has four digits: the first is its type (0 critical, 1 created by a user, 2 strong patterns, 3 generic patterns) and the other three are its number inside the type. The seeded rules have type 2 (2001 to 2020, one number per category). The rules of a user are numbered downwards from 1999, separately for each user, so the newest wins over their older ones and over every seeded rule. Rules with the same priority are ordered by id, both in the engine and in the list of rules.
+Each transaction also carries its category as a stable code (`category`, for example `Groceries`; `Uncategorized` when no rule matches) and the rule that decided it (`rule`, with `id`, `pattern`, `category`, `sign` and `priority`), which is `null` when no rule matched. Each transaction also has an `id` and a `corrected` flag. When the user corrects the category, `category` holds the user's choice, `corrected` is `true` and the correction does not change `rule`, so the engine's decision is kept apart from the user's choice; choosing the current category changes nothing. The category is assigned when the statement is imported, with the rules that apply to the user, and is assigned again when the user applies the current rules: `rule` then holds the engine's current decision, in corrected transactions too (`null` when no rule matches); the initial set is seeded by the first migration. A rule has a text pattern, an amount sign (expense, income or any), a category and a priority. A rule matches a transaction when its sign fits the amount and its pattern appears in the description, ignoring case and accents. The pattern matches whole words; a `*` at its start or end also accepts a longer word that ends or starts with it (`*binter*` matches `bintercanarias`). When several rules match, the one with the lowest priority number wins. A priority has four digits: The first is its type (0 critical, 1 created by a user, 2 strong patterns, 3 generic patterns) and the other three are its number inside the type. The seeded rules have type 2 (2001 to 2020, one number per category). The rules of a user are numbered downwards from 1999, separately for each user, so the newest wins over their older ones and over every seeded rule. Rules with the same priority are ordered by id, both in the engine and in the list of rules.
 
 The accuracy has the shape `{ "hits", "total", "byBank" }`. `total` counts the transactions of the user, and `hits` those whose `category` equals the category of their `rule`; a transaction without a rule is never a hit. `byBank` is a list of `{ "bank", "hits", "total" }` with the same definition of a hit, only for the banks that have transactions. It is computed on each request from the stored transactions and the current category of each linked rule, so changing the category of a rule of the user changes the accuracy of the transactions linked to it, even before the rules are applied again. Changing a predefined rule does not by itself, since that rule is left untouched.
 
@@ -76,6 +90,16 @@ The API listens on `http://localhost:5236`. On startup it applies the pending EF
 
 In the development environment only, the API also creates on startup, if it does not exist, a ready-to-use account: `a@a.com` with the password `12345678`. Since the password is public, the development environment must not be exposed to other machines.
 
+## Run with Docker
+
+From the repository root, with a `.env` copied from `.env.example` (it sets `SA_PASSWORD`, the SQL Server password):
+
+```bash
+docker compose up --build
+```
+
+The `api` container runs in the `Production` environment: No Swagger and no development account. It listens on port 8080 inside the Compose network and is reached through the `web` container at `http://localhost:8080`. The connection string comes from the `ConnectionStrings__LexBank` environment variable, set by `docker-compose.yml` (`Server=db;Database=LexBank;User Id=sa;Password=<SA_PASSWORD>;TrustServerCertificate=True`), and the API applies the migrations on startup. The `db-data` volume keeps the database and the `api-keys` volume keeps the keys of the session cookie, so both survive restarts and rebuilds. `docker compose down -v` also deletes them. See [ADR-0012](../../docs/adr/0012-docker-compose-for-running.md).
+
 ## Where the data is stored
 
 In development the API uses **SQL Server LocalDB**, not a full SQL Server or SQL Express instance. The connection string is in `LexBank.Api/appsettings.Development.json`:
@@ -84,15 +108,15 @@ In development the API uses **SQL Server LocalDB**, not a full SQL Server or SQL
 Server=(localdb)\MSSQLLocalDB;Database=LexBank;Integrated Security=true
 ```
 
-LocalDB runs under your Windows user and starts on demand. It does not listen on the network, so it does not show up under `localhost\SQLEXPRESS` or any other instance: you must connect to it by its own name. The files are in your user folder (`LexBank.mdf` and `LexBank_log.ldf`); do not open them directly, SQL Server keeps them locked.
+LocalDB runs under your Windows user and starts on demand. It does not listen on the network, so it does not show up under `localhost\SQLEXPRESS` or any other instance: You must connect to it by its own name. The files are in your user folder (`LexBank.mdf` and `LexBank_log.ldf`); do not open them directly, SQL Server keeps them locked.
 
-The `LexBank` database has five tables: `Transaction` (the imported transactions, each one linked to its user through `UserId` and, optionally, to the rule that categorized it through `RuleId`), `Rule` (the categorization rules: the ones with a `UserId` belong to that user, and the rest are the predefined ones, whose ids are fixed: the number of the category's group times 100 plus the position in the category's list), `DisabledRule` (the predefined rules each user has disabled, with the rule of that user that replaced each one), `Users` (the accounts, with a unique index on `Email` and the charts chosen for the dashboard, in order) and `__EFMigrationsHistory` (the migrations already applied).
+The `LexBank` database has five tables: `Transaction` (the imported transactions, each one linked to its user through `UserId` and, optionally, to the rule that categorized it through `RuleId`), `Rule` (the categorization rules: The ones with a `UserId` belong to that user, and the rest are the predefined ones, whose ids are fixed: The number of the category's group times 100 plus the position in the category's list), `DisabledRule` (the predefined rules each user has disabled, with the rule of that user that replaced each one), `Users` (the accounts, with a unique index on `Email` and the charts chosen for the dashboard, in order) and `__EFMigrationsHistory` (the migrations already applied).
 
 ## Inspect the data
 
 Connect to the server `(localdb)\MSSQLLocalDB` with Windows authentication.
 
-- **SQL Server Management Studio:** new connection with that server name.
+- **SQL Server Management Studio:** New connection with that server name.
 - **Rider:** Database tool window → `+` → Data Source → Microsoft SQL Server, host `(localdb)\MSSQLLocalDB`, database `LexBank`, Windows credentials. If the driver cannot resolve the name, use the instance pipe shown by `SqlLocalDB.exe info MSSQLLocalDB` (it changes every time the instance restarts).
 - **Command line (Git Bash):**
 
@@ -112,7 +136,7 @@ Stop the API, drop the database and start the API again; the migrations recreate
 
 ## Migrations
 
-The EF Core CLI is a local tool (`.config/dotnet-tools.json`). Restore it once with `dotnet tool restore`. The development database holds no data worth keeping (the statements are re-imported from the source files), so while it stays that way the model changes are folded into a single `InitialCreate` migration instead of adding one per change: delete the contents of `Migrations` (`./reset-migrations.sh`), regenerate it and drop the database. The seeded categorization rules live in that migration, so a change to `InitialRules` requires the same steps.
+The EF Core CLI is a local tool (`.config/dotnet-tools.json`). Restore it once with `dotnet tool restore`. The development database holds no data worth keeping (the statements are re-imported from the source files), so while it stays that way the model changes are folded into a single `InitialCreate` migration instead of adding one per change: Delete the contents of `Migrations` (`./reset-migrations.sh`), regenerate it and drop the database. The seeded categorization rules live in that migration, so a change to `InitialRules` requires the same steps.
 
 ```bash
 dotnet ef migrations add InitialCreate --project src/backend/LexBank.Infrastructure --startup-project src/backend/LexBank.Api
