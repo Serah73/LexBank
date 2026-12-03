@@ -85,28 +85,117 @@ skills/           AI-agent skills (Claude Code) used during development
 
 ## Getting started
 
-Requirements: .NET 8 SDK, SQL Server LocalDB (Windows) and Node.js. Alternatively, Docker alone is enough (see below).
+There are two ways to run the application. Option A needs only Docker and works on any operating system; option B is the development setup and needs Windows.
+
+### Prerequisites
+
+| Tool | Version | Needed for |
+|---|---|---|
+| Git | any recent | Cloning the repository (and Git Bash on Windows, to run the `.sh` scripts) |
+| Docker with Compose | Docker Desktop or Docker Engine with the Compose plugin | Option A (the images used are `mssql/server:2022-latest`, `dotnet/sdk:8.0`, `dotnet/aspnet:8.0`, `node:24-alpine` and `nginx:alpine`) |
+| .NET SDK | 8.0, pinned in `global.json` (`8.0.100`, rolls forward to the latest 8.0 feature band) | Option B and the backend tests |
+| SQL Server LocalDB | the one installed with Visual Studio or SQL Server Express (Windows only) | Option B and the backend tests (ADR-0006) |
+| Node.js | 24, recorded in `src/frontend/.nvmrc` | Option B and the frontend tests |
+
+Main frameworks: ASP.NET Core 8, EF Core 8, React 19, TypeScript, Vite. The exact versions of the frontend packages are in `src/frontend/package.json`.
 
 ```bash
-# Backend API, on http://localhost:5236
-dotnet run --project src/backend/LexBank.Api --launch-profile http
-
-# Frontend, in another terminal
-cd src/frontend
-npm install
-npm run dev
+git clone <repository URL>
+cd LexBank
 ```
 
-From Git Bash, `./run.sh` installs the frontend dependencies, starts both in a single terminal and opens the application in the browser.
+### Option A: Docker (any operating system)
 
-To try the application without personal data, `./generate-statement.sh --bank <ruralvia|revolut>` writes an invented statement to the `data/` folder; `--seed` makes it repeatable and `--help` lists the options.
+1. Copy the template of the environment file and set the SQL Server password in it:
 
-With Docker (any operating system), the whole application, database included, runs with two commands from the repository root: `cp .env.example .env` (and set the SQL Server password in it) and `docker compose up --build`. The application is then available at http://localhost:8080 ([ADR-0012](docs/adr/0012-docker-compose-for-running.md)).
+   ```bash
+   cp .env.example .env
+   ```
+
+   `SA_PASSWORD` is the password of the `sa` user of SQL Server. SQL Server rejects weak passwords: use at least 8 characters with three of these four kinds (uppercase, lowercase, digits, symbols), and do not use `$` in it, because Docker Compose would read it as the start of a variable. Without a `.env`, `docker compose` stops and tells you to create it. `.env` is git-ignored.
+2. Build and start the database, the API and the frontend:
+
+   ```bash
+   docker compose up --build
+   ```
+
+   The first start downloads the images and builds the code, and SQL Server needs some seconds to be ready (the API waits for it). It needs about 2 GB of memory for SQL Server.
+3. Open http://localhost:8080, sign up and log in. The database starts empty; see [Test data](#test-data) to import a statement.
+
+`docker compose down` stops the containers and keeps the data; `docker compose down -v` also deletes the database and the session keys ([ADR-0012](docs/adr/0012-docker-compose-for-running.md)).
+
+### Option B: local development (Windows)
+
+1. Install the .NET 8 SDK, SQL Server LocalDB and Node.js 24 (see the prerequisites).
+2. Start the API; it creates the `LexBank` database in LocalDB and applies the migrations on its own:
+
+   ```bash
+   dotnet run --project src/backend/LexBank.Api --launch-profile http
+   ```
+
+   It listens on http://localhost:5236, with Swagger at http://localhost:5236/swagger.
+3. In another terminal, start the frontend:
+
+   ```bash
+   cd src/frontend
+   npm install
+   npm run dev
+   ```
+
+   Vite prints the address (by default http://localhost:5173) and proxies `/api` to the API.
+
+From Git Bash, `./run.sh` does steps 2 and 3 in a single terminal, installs the frontend dependencies and opens the browser; Ctrl+C stops both. In development the API also creates the account `a@a.com` with the password `12345678`, which exists only in the Development environment.
+
+### Environment variables and connection strings
+
+The application has no other configuration file to edit: the values below are the only ones that change between environments.
+
+| Name | Where | Value |
+|---|---|---|
+| `SA_PASSWORD` | `.env` (Docker only) | Password of the `sa` user of SQL Server; `docker-compose.yml` passes it to the `db` service and to the connection string of the API |
+| `ConnectionStrings__LexBank` | Environment of the `api` container, set by `docker-compose.yml` | `Server=db;Database=LexBank;User Id=sa;Password=<SA_PASSWORD>;TrustServerCertificate=True` |
+| `ConnectionStrings:LexBank` | `src/backend/LexBank.Api/appsettings.Development.json` (local development) | `Server=(localdb)\MSSQLLocalDB;Database=LexBank;Integrated Security=true` |
+| `ASPNETCORE_ENVIRONMENT` | Launch profiles (`Development`); not set in Docker, so the containers run in `Production` | `Development` enables Swagger and the `a@a.com` account |
+| `ASPNETCORE_URLS` | Environment of the `api` container | `http://+:8080` |
+
+The database tests build their own databases in LocalDB and do not use these settings.
+
+### Test data
+
+The application starts with no transactions, so the import can be tried from scratch. To get statements to import without using personal data, generate invented ones (Git Bash):
+
+```bash
+./generate-statement.sh --bank ruralvia            # an .xlsx in the Ruralvía format
+./generate-statement.sh --bank revolut --seed 42   # a .csv in the Revolut format; the same seed gives the same amounts
+./generate-statement.sh --help                     # every option
+```
+
+Each file covers 80 days with at least 80 movements and is written to `data/`; an existing file is never replaced. Then log in, open the transactions page and import the file: the engine categorizes the movements, and the charts and the dashboard fill in. `data/` is git-ignored: keep real statements out of the repository, and use only generated ones in anything that is shared.
 
 Detailed instructions for each part:
 
 - [Backend](src/backend/README.md): running the API, database, migrations and tests.
 - [Frontend](src/frontend/README.md): development server, tests and build.
+- [Diagrams and API specification](docs/diagrams.md): entity-relationship, component, sequence and deployment diagrams, and the OpenAPI file.
+
+## Tests
+
+Run them from the repository root; the backend tests need Windows with LocalDB, because they run against a real SQL Server instead of an in-memory provider (ADR-0006). The same checks run in GitHub Actions on every pull request into `main` ([ADR-0003](docs/adr/0003-branching-ci-release.md)).
+
+| Command | What it runs |
+|---|---|
+| `dotnet test` | All the backend tests (xUnit), described below |
+| `cd src/frontend && npm test` | All the frontend tests (Vitest, React Testing Library, jsdom) |
+| `cd src/frontend && npm run check` | Linter, frontend tests and production build |
+
+| Level | Project or folder | What it covers |
+|---|---|---|
+| Unit | `tests/backend/LexBank.Domain.Tests` | Domain logic: the categorization engine, rules, transactions, accuracy, history and users |
+| Integration | `tests/backend/LexBank.Infrastructure.Tests` | The Ruralvía and Revolut readers against fixture files, the EF Core repositories against a real database, the seeded rules and the password hasher |
+| Integration (end to end over HTTP) | `tests/backend/LexBank.Api.Tests` | The endpoints with the API hosted in memory and a real database: sign-up and session, statements, rules, history, dashboard charts |
+| Interface | `src/frontend/src/*.test.tsx` and `*.test.ts` | The screens rendered with a replaced `fetch`: sign-up, log-in and log-out, the transactions page and its import, the dashboard, the charts, the rules page and the chart data |
+
+Database tests create a database with a unique name each and drop it at the end, so they never touch the development database. More detail is in the [backend](src/backend/README.md#tests) and [frontend](src/frontend/README.md#tests) READMEs.
 
 ## Development methodology
 
