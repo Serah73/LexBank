@@ -127,13 +127,16 @@ sequenceDiagram
         Rules-->>UC: rules
         UC->>Engine: Categorize(description, amount) for each transaction
         Engine-->>UC: category + deciding rule (or Uncategorized)
-        Note over UC,Repo: inside the per-user lock
+        rect rgba(128, 128, 128, 0.2)
+            Note over UC,Repo: per-user lock: read, filter and save
+            UC->>Repo: ListAsync(email)
+            Repo-->>UC: stored transactions
+            UC->>UC: skips rows already stored (date, description, amount, balance, bank)
+            UC->>Repo: AddAsync(email, new transactions)
+            Repo->>Db: INSERT
+        end
         UC->>Repo: ListAsync(email)
-        Repo-->>UC: stored transactions
-        UC->>UC: skips rows already stored (date, description, amount, balance, bank)
-        UC->>Repo: AddAsync(email, new transactions)
-        Repo->>Db: INSERT
-        UC->>Repo: ListAsync(email)
+        Repo-->>UC: all stored transactions, to compute the accuracy
         UC-->>Api: transactions, failed rows, skippedTransactions, addedIds, accuracy
         Api-->>Web: 200 OK
         Web-->>User: shows the result
