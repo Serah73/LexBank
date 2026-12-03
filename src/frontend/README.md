@@ -98,6 +98,8 @@ src/components/ui/        shadcn/ui components
 
 The frontend calls the backend REST API under `/api`. The development server proxies `/api` to `http://localhost:5236` (see `vite.config.ts`), so the backend must be running to sign up, log in, import or list transactions. The session is a cookie that the browser sends by itself. See the [backend README](../backend/README.md).
 
+With Docker, `src/frontend/Dockerfile` builds the application (`npm run build`) and nginx serves it and proxies `/api/` to the `api` container (`nginx.conf`; uploads up to 20 MB), so the browser sees one origin on `http://localhost:8080`. See the [root README](../../README.md) and [ADR-0012](../../docs/adr/0012-docker-compose-for-running.md).
+
 The API returns stable codes, never user-facing text. `src/messages.ts` maps each code to the message shown to the user; a code the frontend does not know is shown as a generic error.
 
 ## Requirements
