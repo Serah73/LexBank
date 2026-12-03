@@ -76,6 +76,16 @@ The API listens on `http://localhost:5236`. On startup it applies the pending EF
 
 In the development environment only, the API also creates on startup, if it does not exist, a ready-to-use account: `a@a.com` with the password `12345678`. Since the password is public, the development environment must not be exposed to other machines.
 
+## Run with Docker
+
+From the repository root, with a `.env` copied from `.env.example` (it sets `SA_PASSWORD`, the SQL Server password):
+
+```bash
+docker compose up --build
+```
+
+The `api` container runs in the `Production` environment: no Swagger and no development account. It listens on port 8080 inside the Compose network and is reached through the `web` container at `http://localhost:8080`. The connection string comes from the `ConnectionStrings__LexBank` environment variable, set by `docker-compose.yml` (`Server=db;Database=LexBank;User Id=sa;Password=<SA_PASSWORD>;TrustServerCertificate=True`), and the API applies the migrations on startup. The `db-data` volume keeps the database and the `api-keys` volume keeps the keys of the session cookie, so both survive restarts and rebuilds. `docker compose down -v` also deletes them. See [ADR-0012](../../docs/adr/0012-docker-compose-for-running.md).
+
 ## Where the data is stored
 
 In development the API uses **SQL Server LocalDB**, not a full SQL Server or SQL Express instance. The connection string is in `LexBank.Api/appsettings.Development.json`:
