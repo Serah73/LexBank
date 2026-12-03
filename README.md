@@ -70,7 +70,7 @@ flowchart LR
 | Backend | ASP.NET Core 8, EF Core 8, SQL Server, ClosedXML |
 | Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui, Recharts |
 | Testing | xUnit (backend), Vitest and React Testing Library (frontend) |
-| Tooling | GitHub Actions, oxlint |
+| Tooling | GitHub Actions, oxlint, Docker Compose |
 
 ## Repository structure
 
@@ -85,7 +85,7 @@ skills/           AI-agent skills (Claude Code) used during development
 
 ## Getting started
 
-Requirements: .NET 8 SDK, SQL Server LocalDB (Windows) and Node.js.
+Requirements: .NET 8 SDK, SQL Server LocalDB (Windows) and Node.js. Alternatively, Docker alone is enough (see below).
 
 ```bash
 # Backend API, on http://localhost:5236
@@ -100,6 +100,8 @@ npm run dev
 From Git Bash, `./run.sh` installs the frontend dependencies, starts both in a single terminal and opens the application in the browser.
 
 To try the application without personal data, `./generate-statement.sh --bank <ruralvia|revolut>` writes an invented statement to the `data/` folder; `--seed` makes it repeatable and `--help` lists the options.
+
+With Docker (any operating system), the whole application, database included, runs with two commands from the repository root: `cp .env.example .env` (and set the SQL Server password in it) and `docker compose up --build`. The application is then available at http://localhost:8080 ([ADR-0012](docs/adr/0012-docker-compose-for-running.md)).
 
 Detailed instructions for each part:
 
@@ -129,6 +131,7 @@ Detailed instructions for each part:
 | [0009](docs/adr/0009-tailwind-and-shadcn-for-styling.md) | Use Tailwind CSS and shadcn/ui for styling |
 | [0010](docs/adr/0010-rules-per-user.md) | Rules per user |
 | [0011](docs/adr/0011-categories-per-user.md) | Categories per user |
+| [0012](docs/adr/0012-docker-compose-for-running.md) | Run the application with Docker Compose |
 
 ## Project status
 
@@ -164,6 +167,7 @@ The project is under active development.
 | Spanish and English user interface | Planned (Spanish only for now) |
 | Desktop visual design with a dark theme | Implemented |
 | Light theme and theme switch | Planned |
+| Running the whole application with Docker Compose | Implemented |
 
 ## License
 
