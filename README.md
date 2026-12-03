@@ -2,6 +2,27 @@
 
 Web application that normalizes heterogeneous Spanish bank statements into a common schema and categorizes their transactions with a deterministic rules engine.
 
+## Contents
+
+- [Academic context](#academic-context)
+- [Abstract](#abstract)
+- [Objectives](#objectives)
+- [Scope and design decisions](#scope-and-design-decisions)
+- [Architecture](#architecture) (more diagrams in [`docs/diagrams.md`](docs/diagrams.md))
+- [Technology stack](#technology-stack)
+- [Repository structure](#repository-structure)
+- [Getting started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Option A: Docker (any operating system)](#option-a-docker-any-operating-system)
+  - [Option B: Local development (Windows)](#option-b-local-development-windows)
+  - [Environment variables and connection strings](#environment-variables-and-connection-strings)
+  - [Test data](#test-data)
+- [Tests](#tests)
+- [Development methodology](#development-methodology)
+  - [Architecture Decision Records](#architecture-decision-records)
+- [Project status](#project-status)
+- [License](#license)
+
 ## Academic context
 
 | | |

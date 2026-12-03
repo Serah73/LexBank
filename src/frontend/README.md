@@ -4,6 +4,17 @@ Single-page application of LexBank, built with React, TypeScript and Vite. It le
 
 For the purpose and scope of the project, see the [main README](../../README.md).
 
+## Contents
+
+- [Current state](#current-state)
+- [Technology](#technology)
+- [Structure](#structure)
+- [Communication with the API](#communication-with-the-api)
+- [Requirements](#requirements)
+- [Commands](#commands)
+- [Tests](#tests)
+- [Continuous integration](#continuous-integration)
+
 ## Current state
 
 The application has a minimalist dark design for desktop screens, built with Tailwind CSS and shadcn/ui ([ADR-0009](../../docs/adr/0009-tailwind-and-shadcn-for-styling.md)). Mobile screens are out of scope.

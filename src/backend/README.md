@@ -4,6 +4,20 @@ REST API of LexBank, built with ASP.NET Core 8, EF Core and SQL Server. It impor
 
 For the purpose and scope of the project, see the [main README](../../README.md).
 
+## Contents
+
+- [Architecture](#architecture)
+- [API](#api)
+- [Requirements](#requirements)
+- [Run](#run)
+- [Run with Docker](#run-with-docker)
+- [Where the data is stored](#where-the-data-is-stored)
+- [Inspect the data](#inspect-the-data)
+- [Reset the database](#reset-the-database)
+- [Migrations](#migrations)
+- [Tests](#tests)
+- [Continuous integration](#continuous-integration)
+
 ## Architecture
 
 The backend follows Clean Architecture ([ADR-0002](../../docs/adr/0002-clean-architecture.md)), with one project per layer:
