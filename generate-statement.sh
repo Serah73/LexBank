@@ -27,13 +27,15 @@ readonly REVOLUT_DAYS=80
 readonly EXCEL_EPOCH_OFFSET_DAYS=25569
 
 # Each template is: description|minimum cents|maximum cents|sign (+ income, - expense).
-# A template repeated more than once is picked more often.
+# A template repeated more than once is picked more often. The last ones match no predefined rule on
+# purpose, so a statement always has uncategorized movements and the accuracy is never a perfect 100%.
 readonly -a RURALVIA_TEMPLATES=(
   "tj-mercadona|1200|8500|-" "tj-mercadona|1200|8500|-" "tj-alcampo|800|9000|-" "tj-hiperdino|500|6000|-"
   "tj-zara|1500|7000|-" "tj-titsa|150|900|-" "tj-titsa|150|900|-" "tj-farmacia|300|3500|-"
   "tj-gasolinera|2000|6000|-" "tj-cajero|1000|10000|-" "tj-restaurante|1500|6000|-" "tj-mcdonalds|500|1800|-"
   "cargo bizum a favor de laura gomez|500|4000|-" "trf.ana perez ruiz|3000|15000|-"
   "abono bizum de pedro diaz|500|3000|+" "trf.carlos ruiz|2000|20000|+"
+  "tj-peluqueria|1500|4000|-" "tj-libreria|500|3000|-" "tj-gimnasio|2000|5000|-" "tj-estanco|300|2500|-"
 )
 # What a day brings when the balance cannot cover the expense that was drawn.
 readonly RURALVIA_FALLBACK_INCOME="trf.carlos ruiz|2000|20000|+"
@@ -44,6 +46,7 @@ readonly RURALVIA_SALARY_DAY_OF_MONTH="28"
 readonly -a REVOLUT_MERCHANTS=(
   "Mercadona|1200|8500" "Mercadona|1200|8500" "Alcampo|800|9000" "Hiperdino|500|6000" "Zara|1500|7000"
   "Burger King|600|2000" "Farmacia Sol|300|3500" "Gasolinera Costa|2000|6000" "Titsa|150|900"
+  "Peluqueria Aurora|1500|4000" "Libreria Central|500|3000" "Gimnasio Fit|2000|5000"
 )
 readonly REVOLUT_SENDER="MARIA PEREZ LOPEZ"
 

@@ -67,7 +67,7 @@ erDiagram
 What each part is made of and what it talks to. Arrows point from the caller to the one it uses; the backend arrows follow the dependency rule of ADR-0002.
 
 ```mermaid
-flowchart LR
+flowchart TB
     User(["User (browser)"])
 
     subgraph Frontend["Frontend (React + TypeScript, Vite)"]

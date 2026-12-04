@@ -201,6 +201,7 @@ Instrucciones detalladas de cada parte (en inglés):
 
 - [Backend](src/backend/README.md): Ejecución de la API, base de datos, migraciones y pruebas.
 - [Frontend](src/frontend/README.md): Servidor de desarrollo, pruebas y compilación.
+- [Manual de usuario](docs/user-manual.es.md): Cómo usar la aplicación, página por página ([English](docs/user-manual.md)).
 - [Diagramas y especificación de la API](docs/diagrams.md): Diagramas entidad-relación, de componentes, de secuencia y de despliegue, y el fichero OpenAPI.
 
 ## Pruebas
@@ -228,7 +229,7 @@ Las pruebas de base de datos crean cada una una base con nombre único y la elim
 - **Desarrollo guiado por pruebas (TDD):** El código de producción se escribe solo para satisfacer una prueba que antes fallaba (rojo, verde, refactor).
 - **Architecture Decision Records:** Las decisiones técnicas relevantes, con su contexto, alternativas y consecuencias, se registran en [`docs/adr`](docs/adr).
 - **Ramas e integración continua:** El trabajo se hace en `develop`; `main` solo recibe cambios mediante pull requests, que compilan y prueban el backend y comprueban el frontend ([ADR-0003](docs/adr/0003-branching-ci-release.md)).
-- **Desarrollo asistido por IA:** Claude Code se usa como asistente de programación en pareja, bajo la dirección y revisión del autor. Las skills que definen ese flujo (`backlog`, `story`, `pair`, `update-docs`) se publican en [`skills/`](skills) por transparencia.
+- **Desarrollo asistido por IA:** Claude Code se usa como asistente de programación en pareja, bajo la dirección y revisión del autor. Todas las decisiones de arquitectura, diseño de datos y lógica de negocio son del autor y constan en las ADR; el autor revisó cada cambio y realizó todos los commits, y la memoria del TFM está redactada por el autor. El texto en inglés del repositorio (comentarios del código, documentación y ADR) se redactó con ayuda de la IA, ya que el autor no tiene ese nivel de inglés. El producto en sí no usa IA/ML. Las skills que definen ese flujo (`backlog`, `story`, `pair`, `update-docs`) se publican en [`skills/`](skills) por transparencia.
 
 ### Architecture Decision Records
 
