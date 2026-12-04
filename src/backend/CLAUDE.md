@@ -22,7 +22,7 @@ Run from the repository root.
   `UploadStatement` returns `UploadStatementResult` (including `SkippedTransactions`), not the reader's result: the reader knows nothing about duplicates.
 - **Infrastructure:** implementations of those interfaces. Readers locate columns by header name, never by position; a new reader must do the same and reject files where a header is missing. The initial categorization rules are in `InitialRules`, seeded through the migration. Third-party libraries (ClosedXML, EF Core, `Microsoft.Extensions.Identity.Core` for password hashing in `IdentityPasswordHasher`) are used only here.
 - **Api:** minimal API endpoints and dependency injection, all in `Program.cs`. Endpoints call a use case or a repository; they hold no business logic. The exceptions a use case throws (`InvalidEmailException`, `EmailAlreadyRegisteredException`...) are mapped to status codes and error codes in `Program.cs`.
-  Authentication is a session cookie (ADR-0007): it carries the user's email, and the protected endpoints read it from the `ClaimsPrincipal`. `/api/users` and `/api/session` stay open.
+  Authentication is a session cookie (ADR-0007): it carries the user's email and `User.SessionStamp()`, and the protected endpoints read the email from the `ClaimsPrincipal`. `OnValidatePrincipal` rejects the session when the user does not exist or its stamp differs, so an account created again with the same email does not inherit the old session. `/api/users` and `/api/session` stay open.
 
 ## Conventions
 

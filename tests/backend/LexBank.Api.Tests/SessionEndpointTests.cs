@@ -114,6 +114,23 @@ public class SessionEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task GetTransactions_SessionOfAUserRecreatedWithTheSameEmail_ReturnsUnauthorized()
+    {
+        await _client.LogInAsync("ana@example.com");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<LexBankDbContext>();
+            await context.Set<User>().ExecuteDeleteAsync();
+        }
+        // Another client, so the old cookie does not reach the server (and is not cleared) before the account exists again.
+        await _factory.CreateClient().PostAsJsonAsync("/api/users", new { email = "ana@example.com", password = "a-long-password" });
+
+        var response = await _client.GetAsync("/api/transactions");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task PostSession_EmailInDifferentCase_StoresTheRegisteredEmailInTheSession()
     {
         await _client.PostAsJsonAsync("/api/users", new { email = "ana@example.com", password = "a-long-password" });
