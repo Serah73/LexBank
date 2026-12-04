@@ -597,6 +597,14 @@ it('lists the charts of the dashboard in the order chosen, to change it', async 
   expect(orderOf(await openOrder())).toEqual(['Balance mensual', 'Gasto y ganancia'])
 })
 
+it('shows the choice of charts before the order, so the order growing does not move the choice', async () => {
+  stubChoice(defaultCharts)
+  render(<App />)
+  const order = (await openOrder()).getAllByRole('listitem')[0]
+
+  expect(isBefore(screen.getByRole('group', { name: 'Gráficos del panel' }), order)).toBe(true)
+})
+
 it('moves a chart down and up from the order list, saving the order', async () => {
   const fetchMock = stubChoice(defaultCharts)
   render(<App />)

@@ -101,6 +101,18 @@ async function findChart(name: string) {
 
 const quickAccess = async () => within(await screen.findByRole('navigation', { name: 'Acceso rápido a los gráficos' }))
 
+it('keeps the quick access, and the name it shows, above the bar of controls', async () => {
+  renderCharts(
+    { category: 'Groceries', flow: 'Spending', outgoing: 10, outgoingCount: 1 },
+    { category: 'Salary', flow: 'Income', incoming: 10, incomingCount: 1 },
+  )
+  const layerOf = (element: HTMLElement) => Number(/(?:^|\s)z-(\d+)(?:\s|$)/.exec(element.className)?.[1])
+
+  const nav = await screen.findByRole('navigation', { name: 'Acceso rápido a los gráficos' })
+
+  expect(layerOf(nav)).toBeGreaterThan(layerOf(screen.getByRole('toolbar').parentElement!))
+})
+
 it('goes to the charts page with the link of the layout', async () => {
   window.history.pushState({}, '', '/rules')
   stubHistory(() => Response.json(emptyHistory))

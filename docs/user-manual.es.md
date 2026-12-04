@@ -114,7 +114,7 @@ En la página de movimientos, "Aciertos del motor" muestra el porcentaje de movi
 - "Balance mensual" y "Superávit o déficit por mes".
 - "Movimientos por categoría".
 
-Arriba, elige el año ("Año") y abre "Filtros" para elegir las categorías y los bancos ("Todas" y "Ninguna" seleccionan o limpian una lista entera). Todos los gráficos y los tres totales (gasto, ganancia y número de movimientos) cambian a la vez. Pasa el cursor por un gráfico, o enfócalo, para leer las cifras exactas. Los puntos del borde derecho saltan a cada gráfico.
+Arriba, elige el año ("Año") y abre "Filtros" para elegir las categorías y los bancos ("Todas" y "Ninguna" seleccionan o limpian una lista entera). Todos los gráficos y los tres totales (gasto, ganancia y número de movimientos) cambian a la vez. Pasa el cursor por un gráfico, o enfócalo, para leer las cifras exactas. Los puntos del borde derecho saltan a cada gráfico; su nombre se muestra por delante de la barra de controles y del panel que esté abierto.
 
 Los gráficos dejan fuera de las cifras de ingresos y gastos los movimientos entre tus propias cuentas (ahorro e internos). Por defecto, los movimientos internos no están elegidos en el filtro. Los criterios están en el [README](../README.es.md#alcance-y-decisiones-de-diseño).
 
@@ -125,7 +125,7 @@ Los gráficos dejan fuera de las cifras de ingresos y gastos los movimientos ent
 "Panel de control" es la página que ves tras iniciar sesión. Muestra los gráficos que elegiste, en el orden que elegiste, y la elección se guarda en el servidor, así que te sigue a cualquier navegador. Hasta que eliges, muestra "Gasto y ganancia" y "Número de movimientos".
 
 - En cualquier gráfico, el botón de la chincheta ("Añadir al panel" o "Quitar del panel") lo añade al panel o lo quita. También funciona en la página de gráficos.
-- En el panel, "Personalizar" te permite marcar los gráficos ("Gráficos del panel") y cambiar su orden ("Orden en el panel"), arrastrando una fila o con sus botones de subir y bajar.
+- En el panel, "Personalizar" te permite primero marcar los gráficos ("Gráficos del panel") y, debajo, cambiar su orden ("Orden en el panel"), arrastrando una fila o con sus botones de subir y bajar. La lista del orden es la que crece con los gráficos que marcas, así que las casillas se quedan donde están.
 
 ## Cerrar sesión
 
