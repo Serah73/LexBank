@@ -226,7 +226,7 @@ Database tests create a database with a unique name each and drop it at the end,
 - **Test-Driven Development:** Production code is written only to satisfy a previously failing test (red, green, refactor).
 - **Architecture Decision Records:** Relevant technical decisions, with their context, alternatives and consequences, are recorded under [`docs/adr`](docs/adr).
 - **Branching and continuous integration:** Work happens on `develop`; `main` only receives changes through pull requests, which build and test the backend and check the frontend ([ADR-0003](docs/adr/0003-branching-ci-release.md)).
-- **AI-assisted development:** Claude Code is used as a pair-programming assistant under the author's direction and review. The skills that define that workflow (`backlog`, `story`, `pair`, `update-docs`) are published under [`skills/`](skills) for transparency.
+- **AI-assisted development:** Claude Code is used as a pair-programming assistant under the author's direction and review. All architecture, data design and business-logic decisions are the author's and are recorded in the ADRs; the author reviewed every change and made all commits, and the thesis report is written by the author. The English text of the repository (code comments, documentation and ADRs) was written with AI assistance, since the author's English is not at that level. The product itself uses no AI/ML. The skills that define that workflow (`backlog`, `story`, `pair`, `update-docs`) are published under [`skills/`](skills) for transparency.
 
 ### Architecture Decision Records
 
