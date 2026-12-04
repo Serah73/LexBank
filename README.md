@@ -199,6 +199,7 @@ Detailed instructions for each part:
 
 - [Backend](src/backend/README.md): Running the API, database, migrations and tests.
 - [Frontend](src/frontend/README.md): Development server, tests and build.
+- [User manual](docs/user-manual.md): How to use the application, page by page ([Español](docs/user-manual.es.md)).
 - [Diagrams and API specification](docs/diagrams.md): Entity-relationship, component, sequence and deployment diagrams, and the OpenAPI file.
 
 ## Tests

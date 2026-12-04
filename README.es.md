@@ -201,6 +201,7 @@ Instrucciones detalladas de cada parte (en inglés):
 
 - [Backend](src/backend/README.md): Ejecución de la API, base de datos, migraciones y pruebas.
 - [Frontend](src/frontend/README.md): Servidor de desarrollo, pruebas y compilación.
+- [Manual de usuario](docs/user-manual.es.md): Cómo usar la aplicación, página por página ([English](docs/user-manual.md)).
 - [Diagramas y especificación de la API](docs/diagrams.md): Diagramas entidad-relación, de componentes, de secuencia y de despliegue, y el fichero OpenAPI.
 
 ## Pruebas
