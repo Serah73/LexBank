@@ -114,7 +114,7 @@ On the transactions page, "Aciertos del motor" shows the percentage of movements
 - "Balance mensual" and "Superávit o déficit por mes".
 - "Movimientos por categoría".
 
-At the top, choose the year ("Año") and open "Filtros" to choose the categories and banks ("Todas" and "Ninguna" select or clear a whole list). Every chart and the three totals (spending, gain and number of movements) change together. Hover over or focus a chart to read the exact figures. The dots on the right edge jump to each chart.
+At the top, choose the year ("Año") and open "Filtros" to choose the categories and banks ("Todas" and "Ninguna" select or clear a whole list). Every chart and the three totals (spending, gain and number of movements) change together. Hover over or focus a chart to read the exact figures. The dots on the right edge jump to each chart; their name shows in front of the bar of controls and of the panel that is open.
 
 The charts leave out the movements between your own accounts (savings and internal) of the income and spending figures. By default, the internal movements are not chosen in the filter. The criteria are in the [README](../README.md#scope-and-design-decisions).
 
@@ -125,7 +125,7 @@ The charts leave out the movements between your own accounts (savings and intern
 "Panel de control" is the page you see after logging in. It shows the charts that you chose, in the order you chose, and the choice is stored on the server, so it follows you to any browser. Until you choose, it shows "Gasto y ganancia" and "Número de movimientos".
 
 - On any chart, the pin button ("Añadir al panel" or "Quitar del panel") adds it to the dashboard or removes it. It also works on the charts page.
-- On the dashboard, "Personalizar" lets you tick the charts ("Gráficos del panel") and change their order ("Orden en el panel"), by dragging a row or with its up and down buttons.
+- On the dashboard, "Personalizar" first lets you tick the charts ("Gráficos del panel") and, below them, change their order ("Orden en el panel"), by dragging a row or with its up and down buttons. The list of the order is the one that grows with the charts you tick, so the checkboxes stay where they are.
 
 ## Log out
 

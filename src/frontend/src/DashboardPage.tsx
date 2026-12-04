@@ -18,9 +18,9 @@ function DashboardPage() {
           charts={choice.charts}
           customization={
             <>
-              <ChartOrder charts={choice.charts} locked={choice.saving} onReorder={choice.reorder} />
-              {choice.charts.length > 0 && <hr className="my-4" />}
               <ChartChoice chosen={choice.charts} locked={choice.saving} onChoose={choice.toggle} />
+              {choice.charts.length > 0 && <hr className="my-4" />}
+              <ChartOrder charts={choice.charts} locked={choice.saving} onReorder={choice.reorder} />
             </>
           }
           pin={{ chosen: choice.charts, locked: choice.saving, onToggle: choice.toggle }}

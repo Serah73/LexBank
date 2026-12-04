@@ -26,7 +26,7 @@ function ChartNav({ groups }: Props) {
   }, [ids])
 
   return (
-    <nav aria-label="Acceso rápido a los gráficos" className="fixed inset-y-8 right-3 z-10 flex flex-col justify-between">
+    <nav aria-label="Acceso rápido a los gráficos" className="fixed inset-y-8 right-3 z-30 flex flex-col justify-between">
       {/* From the center of the first dot to the center of the last one. */}
       {groups.length > 1 && <span aria-hidden className="absolute inset-y-3.5 left-1/2 w-0.5 -translate-x-1/2 bg-tint/50" />}
       {groups.map((group) => (
