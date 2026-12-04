@@ -42,8 +42,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Events.OnValidatePrincipal = async context =>
     {
         var email = context.Principal?.FindFirstValue(ClaimTypes.Email);
+        var stamp = context.Principal?.FindFirstValue(SessionStampClaim);
         var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
-        if (email is null || !await users.ExistsAsync(email))
+        // The email alone is not enough: an account created again with it (a reset database) is another account.
+        var user = email is null ? null : await users.FindByEmailAsync(email);
+        if (user is null || user.SessionStamp() != stamp)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync();
@@ -216,7 +219,7 @@ app.MapPost("/api/session", async (LogInRequest request, LogIn logIn, HttpContex
     }
 
     var identity = new ClaimsIdentity(
-        [new Claim(ClaimTypes.Email, user.Email)],
+        [new Claim(ClaimTypes.Email, user.Email), new Claim(SessionStampClaim, user.SessionStamp())],
         CookieAuthenticationDefaults.AuthenticationScheme);
     await context.SignInAsync(new ClaimsPrincipal(identity));
     return Results.Ok();
@@ -246,4 +249,8 @@ public record DashboardChartsBody(Chart[] Charts);
 
 public record RuleResponse(string Pattern, AmountSign Sign, Category Category);
 
-public partial class Program { }
+public partial class Program
+{
+    // What the session cookie keeps, besides the email, to tell the account from a later one with the same email.
+    private const string SessionStampClaim = "session-stamp";
+}
